@@ -1,0 +1,404 @@
+class_name TreeImpostorBaker
+extends RefCounted
+## Bakes a TreeImpostor from a mesh: renders it from views x views directions over the upper
+## hemisphere (hemi-octahedral layout, as in UE's ImpostorBaker and Amplify Impostors) into one
+## atlas, then fits four card layouts to every view's silhouette:
+##   full quad   - the whole tile, the classic single card;
+##   tight quad  - one quad cut to the silhouette's box;
+##   bands       - `slices` stacked quads, each as wide as the silhouette in its rows;
+##   triangles   - `triangles` triangles (1 or more), each fitted to a run of rows.
+## The fits are per view, because the silhouette changes as the tree turns. Needs a display
+## (it renders); call with await from a node in the scene tree.
+
+signal progress(stage: String, done: int, total: int)
+
+## Views along each side of the atlas: views x views directions over the hemisphere.
+var views := 8
+## Pixels per view.
+var tile_size := 256
+var slices := 8
+var triangles := 4
+## Bands with nothing in them get zero width (a free, never-drawn triangle) instead of the
+## tree's full width.
+var collapse_empty := true
+## Fit each view's layout around its neighbours' silhouettes too, so blending the three
+## nearest views never shows past the card's edge. Needed when the shader blends.
+var blend_padding := true
+## Extra margin around the fits, in atlas pixels.
+var pad_px := 1.5
+## Lighting for the bake: flat white ambient (plain colours, lit in the scene) as NoiseTerrain's
+## card bake does.
+var flat_light := true
+
+
+func bake(mesh: Mesh, host: Node) -> TreeImpostor:
+	var started := Time.get_ticks_msec()
+	var imp := TreeImpostor.new()
+	imp.views = views
+	imp.tile_size = tile_size
+	imp.slices = slices
+	imp.triangles = triangles
+	var aabb := mesh.get_aabb()
+	imp.center = aabb.get_center()
+	imp.height = maxf(aabb.size.y, 0.001)
+	imp.radius = _radius(mesh, imp.center) * 1.02
+	var image := await _render_atlas(mesh, host, imp)
+	if image == null:
+		return null
+	progress.emit("fitting layouts", 0, 1)
+	var rows := _silhouettes(image, imp)
+	_fit_layouts(rows, imp)
+	image.generate_mipmaps()
+	imp.atlas = ImageTexture.create_from_image(image)
+	imp.bake_seconds = float(Time.get_ticks_msec() - started) / 1000.0
+	progress.emit("done", 1, 1)
+	return imp
+
+
+static func _radius(mesh: Mesh, center: Vector3) -> float:
+	var r := 0.0
+	for s in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(s)
+		for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+			r = maxf(r, v.distance_to(center))
+	return maxf(r, 0.01)
+
+
+static func oct_decode(uv: Vector2) -> Vector3:
+	var p := uv * 2.0 - Vector2.ONE
+	var x := (p.x + p.y) * 0.5
+	var z := (p.x - p.y) * 0.5
+	return Vector3(x, 1.0 - absf(x) - absf(z), z).normalized()
+
+
+static func view_up(d: Vector3) -> Vector3:
+	return Vector3(0.0, 0.0, -1.0) if absf(d.y) > 0.999 else Vector3.UP
+
+
+func _render_atlas(mesh: Mesh, host: Node, imp: TreeImpostor) -> Image:
+	var g := views
+	var t := tile_size
+	var world := World3D.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.0, 0.0, 0.0, 0.0) # Clear to black: the atlas is premultiplied, so mips stay true.
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.WHITE
+	env.ambient_light_energy = 1.0
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	world.environment = env
+	var holder := Node.new()
+	holder.name = "ImpostorBake"
+	host.add_child(holder)
+	var ports: Array[SubViewport] = []
+	var cameras: Array[Camera3D] = []
+	for i in g:
+		var vp := SubViewport.new()
+		vp.size = Vector2i(t, t)
+		vp.world_3d = world
+		vp.transparent_bg = true
+		vp.msaa_3d = Viewport.MSAA_4X
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		var cam := Camera3D.new()
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam.size = imp.radius * 2.0
+		cam.near = 0.01 * imp.radius
+		cam.far = imp.radius * 4.0
+		vp.add_child(cam)
+		holder.add_child(vp)
+		cam.current = true
+		ports.append(vp)
+		cameras.append(cam)
+	var model := MeshInstance3D.new()
+	model.mesh = mesh
+	if not flat_light:
+		var sun := DirectionalLight3D.new()
+		sun.rotation_degrees = Vector3(-50.0, 30.0, 0.0)
+		ports[0].add_child(sun)
+		env.ambient_light_energy = 0.5
+	ports[0].add_child(model)
+	var image := Image.create(g * t, g * t, false, Image.FORMAT_RGBA8)
+	for j in g:
+		progress.emit("rendering views", j * g, g * g)
+		for i in g:
+			var d := oct_decode(Vector2((i + 0.5) / g, (j + 0.5) / g))
+			cameras[i].look_at_from_position(imp.center + d * imp.radius * 2.0, imp.center, view_up(d))
+			ports[i].render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		for i in g:
+			var tile := ports[i].get_texture().get_image()
+			if tile == null or tile.is_empty():
+				holder.queue_free()
+				push_warning("TreeImpostorBaker: render failed (no display?)")
+				return null
+			tile.convert(Image.FORMAT_RGBA8)
+			image.blit_rect(tile, Rect2i(0, 0, t, t), Vector2i(i * t, j * t))
+	holder.queue_free()
+	return image
+
+
+## Each view's silhouette at a reduced size A: per row, the first and last column the tree
+## touches (-1 if none). Also fills imp.opaque.
+func _silhouettes(image: Image, imp: TreeImpostor) -> Dictionary:
+	var g := views
+	var a := mini(tile_size, maxi(16, 1024 / g))
+	var small := image.duplicate() as Image
+	if a != tile_size:
+		small.resize(g * a, g * a, Image.INTERPOLATE_TRILINEAR)
+	var data := small.get_data()
+	var w := g * a
+	var mins := []
+	var maxs := []
+	imp.opaque = PackedFloat32Array()
+	imp.opaque.resize(g * g)
+	for j in g:
+		for i in g:
+			var mn := PackedInt32Array()
+			var mx := PackedInt32Array()
+			mn.resize(a)
+			mx.resize(a)
+			var solid := 0
+			for r in a:
+				var row_first := -1
+				var row_last := -1
+				var idx := ((j * a + r) * w + i * a) * 4 + 3
+				for x in a:
+					var al := data[idx + x * 4]
+					if al > 12:
+						if row_first < 0:
+							row_first = x
+						row_last = x
+						if al > 127:
+							solid += 1
+				mn[r] = row_first
+				mx[r] = row_last
+			mins.append(mn)
+			maxs.append(mx)
+			imp.opaque[j * g + i] = float(solid) / float(a * a)
+	return {"a": a, "min": mins, "max": maxs}
+
+
+func _fit_layouts(rows: Dictionary, imp: TreeImpostor) -> void:
+	var g := views
+	var a: int = rows.a
+	var pad := pad_px / float(tile_size)
+	var full_frames := []
+	var tight_frames := []
+	var band_frames := []
+	var tri_frames := []
+	for j in g:
+		progress.emit("fitting layouts", j * g, g * g)
+		for i in g:
+			var mn := PackedInt32Array()
+			var mx := PackedInt32Array()
+			mn.resize(a)
+			mx.resize(a)
+			mn.fill(-1)
+			mx.fill(-1)
+			var reach := 1 if blend_padding else 0
+			for nj in range(maxi(j - reach, 0), mini(j + reach, g - 1) + 1):
+				for ni in range(maxi(i - reach, 0), mini(i + reach, g - 1) + 1):
+					var fmn: PackedInt32Array = rows.min[nj * g + ni]
+					var fmx: PackedInt32Array = rows.max[nj * g + ni]
+					for r in a:
+						if fmn[r] >= 0:
+							mn[r] = fmn[r] if mn[r] < 0 else mini(mn[r], fmn[r])
+							mx[r] = maxi(mx[r], fmx[r])
+			full_frames.append(PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]))
+			tight_frames.append(_fit_bands(mn, mx, a, 1, pad))
+			band_frames.append(_fit_bands(mn, mx, a, slices, pad))
+			tri_frames.append(_fit_triangles(mn, mx, a, triangles, pad))
+	imp.layouts = [
+		_pack("Full quad", 1, 4, full_frames),
+		_pack("Tight quad", 1, 4, tight_frames),
+		_pack("%d bands" % slices, slices, 4, band_frames),
+		_pack("%d triangle%s" % [triangles, "" if triangles == 1 else "s"], triangles, 3, tri_frames),
+	]
+
+
+func _pack(label: String, slots: int, corners: int, frames: Array) -> Dictionary:
+	var img := Image.create(slots * 2, frames.size(), false, Image.FORMAT_RGBAF)
+	for f in frames.size():
+		var cs: PackedVector2Array = frames[f]
+		for s in slots:
+			img.set_pixel(s * 2, f, Color(cs[s * 4].x, cs[s * 4].y, cs[s * 4 + 1].x, cs[s * 4 + 1].y))
+			img.set_pixel(s * 2 + 1, f, Color(cs[s * 4 + 2].x, cs[s * 4 + 2].y, cs[s * 4 + 3].x, cs[s * 4 + 3].y))
+	return {"name": label, "slots": slots, "corners": corners, "frames": frames, "texture": ImageTexture.create_from_image(img)}
+
+
+static func _row_range(mn: PackedInt32Array) -> Vector2i:
+	var top := -1
+	var bottom := -1
+	for r in mn.size():
+		if mn[r] >= 0:
+			if top < 0:
+				top = r
+			bottom = r
+	return Vector2i(top, bottom)
+
+
+## n stacked quads from the bottom of the silhouette to its top (slot 0 = bottom).
+func _fit_bands(mn: PackedInt32Array, mx: PackedInt32Array, a: int, n: int, pad: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var span := _row_range(mn)
+	if span.x < 0:
+		for k in n * 4:
+			out.append(Vector2(0.5, 0.5))
+		return out
+	var all_lo := a
+	var all_hi := -1
+	for r in range(span.x, span.y + 1):
+		if mn[r] >= 0:
+			all_lo = mini(all_lo, mn[r])
+			all_hi = maxi(all_hi, mx[r])
+	var vb := 1.0 - float(span.y + 1) / a
+	var vt := 1.0 - float(span.x) / a
+	for k in n:
+		var v0 := vb + (vt - vb) * k / n
+		var v1 := vb + (vt - vb) * (k + 1) / n
+		var r_lo := clampi(floori((1.0 - v1) * a + 0.0001), span.x, span.y)
+		var r_hi := clampi(ceili((1.0 - v0) * a - 0.0001) - 1, span.x, span.y)
+		var lo := a
+		var hi := -1
+		for r in range(r_lo, r_hi + 1):
+			if mn[r] >= 0:
+				lo = mini(lo, mn[r])
+				hi = maxi(hi, mx[r])
+		if k == 0:
+			v0 -= pad
+		if k == n - 1:
+			v1 += pad
+		v0 = clampf(v0, 0.0, 1.0)
+		v1 = clampf(v1, 0.0, 1.0)
+		if hi < 0:
+			if collapse_empty:
+				var mid := Vector2(0.5, (v0 + v1) * 0.5)
+				out.append_array([mid, mid, mid, mid])
+				continue
+			lo = all_lo
+			hi = all_hi
+		var u0 := clampf(float(lo) / a - pad, 0.0, 1.0)
+		var u1 := clampf(float(hi + 1) / a + pad, 0.0, 1.0)
+		out.append_array([Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1)])
+	return out
+
+
+## k triangles (or fewer, the rest left empty), each covering a run of rows, chosen to keep the
+## total area (what gets shaded, overlaps counted twice) as small as possible. Slot 0 = bottom.
+func _fit_triangles(mn: PackedInt32Array, mx: PackedInt32Array, a: int, k: int, pad: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var span := _row_range(mn)
+	if span.x < 0:
+		for i in k * 4:
+			out.append(Vector2(0.5, 0.5))
+		return out
+	# Groups of rows, bottom first, each as one padded rectangle (four points).
+	var n := span.y - span.x + 1
+	var groups := mini(n, maxi(8, k * 2))
+	var rects := [] # Rect2 in tile space, or null for an empty group.
+	for gi in groups:
+		var r1 := span.y + 1 - n * gi / groups
+		var r0 := span.y + 1 - n * (gi + 1) / groups
+		var lo := a
+		var hi := -1
+		for r in range(r0, r1):
+			if mn[r] >= 0:
+				lo = mini(lo, mn[r])
+				hi = maxi(hi, mx[r])
+		if hi < 0:
+			rects.append(null)
+			continue
+		var u0 := float(lo) / a - pad
+		var u1 := float(hi + 1) / a + pad
+		var v0 := 1.0 - float(r1) / a - (pad if gi == 0 else 0.0)
+		var v1 := 1.0 - float(r0) / a + (pad if gi == groups - 1 else 0.0)
+		rects.append(Rect2(u0, v0, u1 - u0, v1 - v0))
+	# Best triangle for every run of groups.
+	var fits := {}
+	for s in groups:
+		for e in range(s + 1, groups + 1):
+			var pts := PackedVector2Array()
+			for gi in range(s, e):
+				if rects[gi] != null:
+					var rc: Rect2 = rects[gi]
+					pts.append_array([rc.position, Vector2(rc.end.x, rc.position.y), rc.end, Vector2(rc.position.x, rc.end.y)])
+			fits[Vector2i(s, e)] = _best_triangle(pts)
+	# Fewest-area split into at most k runs.
+	var inf := 1e30
+	var best := [] # best[c][e] = area of the first e groups in c runs
+	var back := []
+	for c in k + 1:
+		var row := []
+		row.resize(groups + 1)
+		row.fill(inf)
+		best.append(row)
+		var brow := []
+		brow.resize(groups + 1)
+		brow.fill(0)
+		back.append(brow)
+	best[0][0] = 0.0
+	for c in range(1, k + 1):
+		for e in range(1, groups + 1):
+			for s in range(0, e):
+				if best[c - 1][s] >= inf:
+					continue
+				var v: float = best[c - 1][s] + fits[Vector2i(s, e)].area
+				if v < best[c][e]:
+					best[c][e] = v
+					back[c][e] = s
+	var used := 1
+	for c in range(1, k + 1):
+		if best[c][groups] < best[used][groups] - 1e-9:
+			used = c
+	var runs := []
+	var e := groups
+	for c in range(used, 0, -1):
+		var s: int = back[c][e]
+		runs.push_front(Vector2i(s, e))
+		e = s
+	for run in runs:
+		var tri: Dictionary = fits[run]
+		if tri.area <= 0.0:
+			out.append_array([Vector2(0.5, 0.5), Vector2(0.5, 0.5), Vector2(0.5, 0.5), Vector2(0.5, 0.5)])
+		else:
+			out.append_array([tri.a, tri.b, tri.c, tri.c])
+	for i in k - runs.size():
+		out.append_array([Vector2(0.5, 0.5), Vector2(0.5, 0.5), Vector2(0.5, 0.5), Vector2(0.5, 0.5)])
+	return out
+
+
+## Smallest triangle with a level base (point up, or base on top and point down) that holds
+## all the points, by a small search over the tip's place.
+static func _best_triangle(pts: PackedVector2Array) -> Dictionary:
+	if pts.is_empty():
+		return {"area": 0.0}
+	var x0 := INF
+	var x1 := -INF
+	var y0 := INF
+	var y1 := -INF
+	for p in pts:
+		x0 = minf(x0, p.x)
+		x1 = maxf(x1, p.x)
+		y0 = minf(y0, p.y)
+		y1 = maxf(y1, p.y)
+	var h := maxf(y1 - y0, 0.02)
+	var best := {"area": INF}
+	for up in [true, false]:
+		var base := y0 if up else y1
+		for s in [0.08, 0.2, 0.35, 0.55, 0.8, 1.2, 1.8, 3.0]:
+			var tip_y: float = (y1 + h * s) if up else (y0 - h * s)
+			var tall := absf(tip_y - base)
+			for ti in 9:
+				var tip_x := lerpf(x0, x1, ti / 8.0)
+				var left := INF
+				var right := -INF
+				for p in pts:
+					var x := tip_x + (p.x - tip_x) * tall / absf(tip_y - p.y)
+					left = minf(left, x)
+					right = maxf(right, x)
+				var area := (right - left) * tall * 0.5
+				if area < best.area:
+					best = {"area": area, "a": Vector2(left, base), "b": Vector2(right, base), "c": Vector2(tip_x, tip_y)}
+	return best

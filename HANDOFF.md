@@ -211,3 +211,52 @@ Noticed, not investigated: distant trees (baked cards) look paler than before th
 - Its `_visit()` skips empty cells; nothing in the cache logic depends on four children, but
   check `_resolve()`'s keep rules still behave at island edges.
 
+
+## Tree impostors (1 Dec 2026)
+
+Octahedral impostors for distant trees, and a lab to compare card layouts, after the owner
+asked whether GTA VI-style banded impostors beat a single card for forests, whether four
+overlapping triangles beat eight bands, and whether hidden bands can be skipped.
+
+Files: `addons/noise_terrain/impostor/` (`TreeImpostor` resource, `TreeImpostorBaker`,
+`tree_impostor.gdshaderinc`, lab shaders, `ImpostorForest`, `ImpostorQuality`,
+`ImpostorTestTrees`), `shaders/tree_impostor.gdshader` (the terrain version, same fades as the
+billboard), `demo/impostor_lab.tscn`, `tools/impostor_bench.gd`, `tools/impostor_lab_shots.gd`.
+
+How it works: the baker renders views x views directions (hemi-octahedral layout) with
+`views` SubViewports per frame into one atlas (premultiplied, cleared to transparent black so
+mips stay true). It then reads each view's silhouette at a reduced size and fits four layouts
+per view: full quad, tight quad, N bands (slot 0 at the bottom; empty bands collapse to a
+point) and K triangles (level-based triangles, point up or down, fitted to runs of rows by a
+small dynamic programme that minimises total area). With blending on, each view's fit covers
+its 3 x 3 neighbours' silhouettes. A layout texture (RGBAF, slots x 2 by views^2) holds the
+corners; the vertex shader reads the nearest view's corners, so the card changes shape as the
+tree turns. Cards must wind clockwise from the camera (Godot's front face) or they light from
+behind.
+
+`NoiseTerrain._bake_tree_impostor()` runs after the card bake and swaps `_tree_card` and
+`_tree_card_material`, so cells, fades and fresh fades are untouched. The pop and coverage
+tools now tell models from cards by `material_override` (cards have one), not vertex count.
+
+Checked (software Vulkan, so fragment counts and shapes only, no real timings): Forward+ and
+Compatibility render the impostors; the lab's outline and overdraw counter need Forward+.
+`tree_subset_test` and `stream_test --speed=10` unchanged. Against the real mesh (flat colours,
+12 views between the baked ones) colour error is 0.1 to 2%; silhouette match rises with views
+per axis (conifer 72% at 4, 84% at 8, 94% at 16; palm 51%, 62%, 70%: fine leaflets).
+
+Results of `tools/impostor_bench.gd` (2000 trees, 960x540, fragments vs the full quad):
+
+| Tree | Tight quad | 8 bands | 8 bands, drop 2 interior | 4 triangles | 1 triangle (per tree, 64 px) |
+| --- | --- | --- | --- | --- | --- |
+| Palm | 71-81% | 47-67% | 45-57% | 72-104% | 100% |
+| Conifer | 49-58% | 28-35% | 23-31% | 36-43% | 43% |
+| Broadleaf | 64-67% | 46-51% | 43-47% | 74-80% | 78% |
+| Tall pine | 34-44% | 20-30% | 15-25% | 25-34% | 28% |
+
+Bands are cheapest for round and spread trees at every size. For cone shapes, 1 to 4 triangles
+match bands at 32 to 64 px and beat them below that, where thin bands waste 2x2 quads (tall pine
+at 16 px: triangles 33%, bands 43%; conifer 45% and 55%). A later step could switch layout by
+distance.
+
+Not done: normal or depth atlases (lighting uses a fake normal like the old card), per-distance
+layout switching, saving a baked impostor to disk, real GPU timings on the owner's machine.

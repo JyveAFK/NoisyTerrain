@@ -91,11 +91,31 @@ signal progress(done: int, total: int)
 ## How much distant trees grow to make up for being fewer (0 = all the same size).
 @export_range(0.0, 1.0) var tree_grow_rate: float = 0.25
 
+@export_group("Tree impostors")
+## Distant trees as octahedral impostors baked from the tree model at start-up: views x views
+## views over the upper hemisphere, each drawn on a card cut to that view's silhouette (see
+## TreeImpostorBaker and demo/impostor_lab.tscn). They turn with each tree and show it from above.
+## OFF = the single side-view card. Needs a display; headless runs use the card.
+@export var impostor_layout: ImpostorLayout = ImpostorLayout.BANDS
+## Views along each side of the impostor atlas. 8 = 64 views about 18 degrees apart.
+@export_range(4, 16) var impostor_views: int = 8
+## Pixels per view (the atlas is impostor_views x this, square).
+@export_range(32, 512) var impostor_tile_size: int = 128
+## Bands for the BANDS layout.
+@export_range(1, 16) var impostor_slices: int = 8
+## Triangles for the TRIANGLES layout (1 suits cone-shaped trees).
+@export_range(1, 6) var impostor_triangles: int = 4
+## Bands with nothing in them in a view take no space (zero-area triangles, never drawn).
+@export var impostor_collapse_empty: bool = true
+## Blend the three nearest views (smooth turning; 3 texture reads). Off = nearest view only.
+@export var impostor_blend: bool = true
+
 @export_group("Materials")
 @export var terrain_material: ShaderMaterial
 @export var water_material: ShaderMaterial
 
 enum Profile { AUTO, FULL, LIGHT }
+enum ImpostorLayout { OFF, FULL_QUAD, TIGHT_QUAD, BANDS, TRIANGLES }
 
 const _SHADERS := "res://addons/noise_terrain/shaders/"
 
@@ -124,6 +144,7 @@ var _batch_logged := -1
 var _tree_model: Mesh
 var _tree_card: Mesh
 var _tree_card_material: ShaderMaterial
+var _tree_impostor: TreeImpostor
 var _tree_materials: Array[ShaderMaterial] = [] # Card and every model surface: all get the fade values.
 var _water_node: MeshInstance3D
 var _tree_top_lod := 0 # The coarsest cell level that gets trees.
@@ -158,6 +179,7 @@ func _ready() -> void:
 	_tree_model = _prepare_tree_model(source)
 	_tree_card = _make_tree_card()
 	await _bake_tree_card(source)
+	await _bake_tree_impostor(source)
 	_setup_tree_fades()
 	if water:
 		_make_water()
@@ -1082,6 +1104,45 @@ func _bake_tree_card(source: Mesh) -> void:
 	_tree_card_material.set_shader_parameter("card_texture", ImageTexture.create_from_image(image))
 	_tree_card_material.set_shader_parameter("use_card_texture", true)
 	print("[NoiseTerrain] tree cards: baked %dx%d from the tree model" % [width_px, height_px])
+
+
+## Replaces the flat card with an octahedral impostor of the tree model, if impostor_layout is
+## set and there is a display to bake with. The impostor keeps the card's fades.
+func _bake_tree_impostor(source: Mesh) -> void:
+	if impostor_layout == ImpostorLayout.OFF:
+		return
+	if DisplayServer.get_name() == "headless":
+		print("[NoiseTerrain] tree impostors: no display, using the flat card")
+		return
+	print("[NoiseTerrain] tree impostors: baking %d views..." % [impostor_views * impostor_views])
+	var baker := TreeImpostorBaker.new()
+	baker.views = impostor_views
+	baker.tile_size = impostor_tile_size
+	baker.slices = impostor_slices
+	baker.triangles = impostor_triangles
+	baker.collapse_empty = impostor_collapse_empty
+	baker.blend_padding = impostor_blend
+	var imp := await baker.bake(source, self)
+	if imp == null:
+		print("[NoiseTerrain] tree impostors: bake failed, using the flat card")
+		return
+	var layout := int(impostor_layout) - 1
+	var material := ShaderMaterial.new()
+	material.shader = load(_SHADERS + "tree_impostor.gdshader")
+	imp.apply(material, layout, impostor_blend)
+	_tree_materials.erase(_tree_card_material)
+	_tree_card_material = material
+	_tree_materials.push_front(material)
+	_tree_card = imp.make_mesh(layout)
+	_tree_impostor = imp
+	print("[NoiseTerrain] tree impostors: %s, %d views about %.0f degrees apart, atlas %d px, %d triangles per tree, baked in %.1f s" % [
+		imp.layouts[layout].name, imp.frame_count(), imp.view_step_degrees(), imp.views * imp.tile_size,
+		imp.triangle_count(layout), imp.bake_seconds])
+
+
+## The baked impostor, or null when distant trees use the flat card.
+func get_tree_impostor() -> TreeImpostor:
+	return _tree_impostor
 
 
 static func _make_tree_model() -> Mesh:

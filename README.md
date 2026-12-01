@@ -114,6 +114,36 @@ shader materials fall back to vertex colours, with a warning.
 side view with flat lighting, so the cards carry its plain colours and get lit in the scene.
 Without a display (headless) the drawn conifer shape is used. The console says which.
 
+## Tree impostors
+
+Distant trees can be octahedral impostors instead of one flat side-view card. At start-up the
+tree model is rendered from `impostor_views` x `impostor_views` directions over the upper
+hemisphere into one atlas (8 x 8 = 64 views about 18 degrees apart by default). Each tree turns
+with its own rotation and shows the nearest views, blended, so it looks right from above as
+well as from the side. The card is cut to the silhouette of the view being shown, which is where
+the speed comes from: most of a plain card is empty, and empty pixels still run the shader.
+
+Settings on `NoiseTerrain` (Tree impostors group):
+
+- `impostor_layout`: `OFF` (the old flat card), `FULL_QUAD`, `TIGHT_QUAD`, `BANDS` (default) or
+  `TRIANGLES`.
+- `impostor_views` (4 to 16), `impostor_tile_size` (pixels per view).
+- `impostor_slices` for bands, `impostor_triangles` for triangles (1 suits cone-shaped trees).
+- `impostor_collapse_empty`: bands with nothing in them in a view take no space. They become
+  zero-area triangles, which the GPU drops before shading.
+- `impostor_blend`: blend the three nearest views (smooth turning, three texture reads).
+
+The bake needs a display (about 1 to 3 s); headless runs keep the flat card.
+`get_tree_impostor()` returns the baked `TreeImpostor`.
+
+**Impostor lab** (`demo/impostor_lab.tscn`): load a tree (presets, a mesh resource, or any
+.glb / .gltf), bake it with different settings and compare. It shows the real mesh beside the
+impostor with its card outline, the atlas with every view's card, and the shading cost of each
+layout by tree size on screen. It also compares against the real tree, sweeps views per axis
+from 4 to 16, and has a forest tab with an overdraw heat map, fragment counts and GPU time per
+layout, and an option to drop the bottom bands of trees inside the forest. Outlines and overdraw
+counts need Forward+.
+
 ## Clouds
 
 One flat layer drawn in the sky shader: about 16 steps through 2D noise, no 3D textures,
@@ -160,11 +190,13 @@ To try it on desktop: `godot --rendering-method gl_compatibility --path .`
 - `tools/standin_test.gd`: coarse cells shown although finer ones are built, view cover (no
   overlaps, no gaps), settling when stopped, cache accounting. `--lag` = one cell built per frame.
 - `tools/tree_pop_test.gd -- --back` flies out and back along the same line; `--lag` as above.
-- `tools/screenshot.gd` renders test shots.
+- `tools/screenshot.gd` renders test shots (`--impostor=0..4` picks the distant tree cards).
+- `tools/impostor_bench.gd` bakes a tree and prints the shading cost per layout, fragment counts
+  in a test forest and a views-per-axis sweep (needs a display; options in the file).
+- `tools/impostor_lab_shots.gd` takes screenshots of the impostor lab.
 
 ## Not done yet
 
 - Collision (use `get_height` for now).
 - Smooth blending of the ground between detail levels (ground cells swap in one step; trees fade).
 - Water is one level everywhere, so lakes only form on low ground.
-- Tree cards use a drawn silhouette, not a baked impostor of the model.

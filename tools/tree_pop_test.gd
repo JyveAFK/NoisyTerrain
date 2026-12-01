@@ -132,8 +132,7 @@ func _visible_trees(terrain: NoiseTerrain, target: Node3D, fading: bool) -> Dict
 				fresh_rank = float(child.get_instance_shader_parameter("fresh_rank")) if child.get_instance_shader_parameter("fresh_rank") != null else 2.0
 				var born = child.get_instance_shader_parameter("fresh_time")
 				fresh_age = clampf((terrain.get_tree_clock() - float(born)) / 0.35, 0.0, 1.0) if born != null else 1.0
-			var is_model: bool = child.multimesh.mesh != null and child.multimesh.mesh.get_surface_count() > 0 \
-					and child.multimesh.mesh.surface_get_array_len(0) > 4
+			var is_model: bool = child.material_override == null # Cards (flat or impostor) carry the card material.
 			for t in trees:
 				var wx: float = cell_world.x + t[0]
 				var wz: float = cell_world.z + t[1]
