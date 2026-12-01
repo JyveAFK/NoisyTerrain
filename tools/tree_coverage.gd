@@ -37,7 +37,7 @@ func _run() -> void:
 				if not (child is MultiMeshInstance3D):
 					continue
 				var mm: MultiMesh = child.multimesh
-				var is_model: bool = mm.mesh.surface_get_array_len(0) > 4
+				var is_model: bool = child.material_override == null # Cards (flat or impostor) carry the card material.
 				var stride := 12 + (4 if mm.use_custom_data else 0)
 				var buf := mm.buffer
 				for i in mm.instance_count:

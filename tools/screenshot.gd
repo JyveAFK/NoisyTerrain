@@ -4,6 +4,7 @@ extends SceneTree
 ## Add "-- --quick" for a fast low-detail pass, or "-- --only=start,sky" to pick shots.
 ## "--clouds=off" and "--cloudheight=1500" test the cloud controls.
 ## "--view=name:x:y:z:pitch:yaw" renders your own views instead (repeatable).
+## "--impostor=0..4" picks the distant tree cards (0 flat card, 3 bands, 4 triangles).
 ## "--hemisphere-trees" swaps in a few-sided hemisphere with its own material as tree_mesh.
 
 var shots := [
@@ -63,6 +64,10 @@ func _run() -> void:
 		if a.begins_with("--only="):
 			var wanted := a.trim_prefix("--only=").split(",")
 			shots = shots.filter(func(shot: Array) -> bool: return shot[0] in wanted)
+		if a.begins_with("--impostor="):
+			# 0 = flat card, 1 full quad, 2 tight quad, 3 bands, 4 triangles.
+			terrain.impostor_layout = int(a.trim_prefix("--impostor=")) as NoiseTerrain.ImpostorLayout
+			tag += "_impostor" + a.trim_prefix("--impostor=")
 		if a == "--quick":
 			terrain.view_cells = 2
 			terrain.max_lod = 3
