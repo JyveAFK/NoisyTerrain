@@ -385,7 +385,7 @@ static func _best_triangle(pts: PackedVector2Array) -> Dictionary:
 		y1 = maxf(y1, p.y)
 	var h := maxf(y1 - y0, 0.02)
 	var best := {"area": INF}
-	for up in [true, false]:
+	for up: bool in [true, false]:
 		var base := y0 if up else y1
 		for s in [0.08, 0.2, 0.35, 0.55, 0.8, 1.2, 1.8, 3.0]:
 			var tip_y: float = (y1 + h * s) if up else (y0 - h * s)
@@ -400,5 +400,9 @@ static func _best_triangle(pts: PackedVector2Array) -> Dictionary:
 					right = maxf(right, x)
 				var area := (right - left) * tall * 0.5
 				if area < best.area:
-					best = {"area": area, "a": Vector2(left, base), "b": Vector2(right, base), "c": Vector2(tip_x, tip_y)}
+					# a, c, b must run clockwise (Godot's front face) whichever way the tip points,
+					# or the card is lit from behind: swap the base ends for a downward tip.
+					var a := Vector2(left, base) if up else Vector2(right, base)
+					var b := Vector2(right, base) if up else Vector2(left, base)
+					best = {"area": area, "a": a, "b": b, "c": Vector2(tip_x, tip_y)}
 	return best

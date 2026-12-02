@@ -48,11 +48,11 @@ static func palm() -> Mesh:
 			var p10 := c1 + Vector3(cos(a0), 0, sin(a0)) * r1
 			var p11 := c1 + Vector3(cos(a1), 0, sin(a1)) * r1
 			st.add_vertex(p00)
-			st.add_vertex(p10)
-			st.add_vertex(p01)
 			st.add_vertex(p01)
 			st.add_vertex(p10)
+			st.add_vertex(p01)
 			st.add_vertex(p11)
+			st.add_vertex(p10)
 	var fronds := 14
 	for f in fronds:
 		var ang := TAU * f / fronds + 0.2 * sin(f * 2.3)
