@@ -140,6 +140,7 @@ Settings on `NoiseTerrain` (Tree impostors group):
 - `impostor_collapse_empty`: bands with nothing in them in a view take no space. They become
   zero-area triangles, which the GPU drops before shading.
 - `impostor_blend`: blend the three nearest views (smooth turning, three texture reads).
+- `impostor_normal_map`: bake a normal map with the impostor so distant trees are lit leaf by leaf like the models, not as one flat card (on by default; doubles the atlas memory and adds three texture reads). The lab has the same toggle.
 
 The bake needs a display (about 1 to 3 s); headless runs keep the flat card.
 `get_tree_impostor()` returns the baked `TreeImpostor`.

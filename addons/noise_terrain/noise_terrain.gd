@@ -115,6 +115,9 @@ signal progress(done: int, total: int)
 @export var impostor_collapse_empty: bool = true
 ## Blend the three nearest views (smooth turning; 3 texture reads). Off = nearest view only.
 @export var impostor_blend: bool = true
+## Bake a normal map with the impostor so distant trees are lit leaf by leaf, like the models,
+## instead of as one flat card. Doubles the atlas memory and adds three texture reads.
+@export var impostor_normal_map: bool = true
 
 @export_group("Materials")
 @export var terrain_material: ShaderMaterial
@@ -1147,6 +1150,7 @@ func _bake_tree_impostor(source: Mesh) -> void:
 	baker.triangles = impostor_triangles
 	baker.collapse_empty = impostor_collapse_empty
 	baker.blend_padding = impostor_blend
+	baker.bake_normals = impostor_normal_map
 	var imp := await baker.bake(source, self)
 	if imp == null:
 		print("[NoiseTerrain] tree impostors: bake failed, using the flat card")
@@ -1160,9 +1164,9 @@ func _bake_tree_impostor(source: Mesh) -> void:
 	_tree_materials.push_front(material)
 	_tree_card = imp.make_mesh(layout)
 	_tree_impostor = imp
-	print("[NoiseTerrain] tree impostors: %s, %d views about %.0f degrees apart, atlas %d px, %d triangles per tree, baked in %.1f s" % [
+	print("[NoiseTerrain] tree impostors: %s, %d views about %.0f degrees apart, atlas %d px%s, %d triangles per tree, baked in %.1f s" % [
 		imp.layouts[layout].name, imp.frame_count(), imp.view_step_degrees(), imp.views * imp.tile_size,
-		imp.triangle_count(layout), imp.bake_seconds])
+		" + normal map" if imp.normal_atlas != null else "", imp.triangle_count(layout), imp.bake_seconds])
 
 
 ## The baked impostor, or null when distant trees use the flat card.

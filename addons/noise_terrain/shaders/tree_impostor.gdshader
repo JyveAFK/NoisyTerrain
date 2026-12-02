@@ -54,6 +54,9 @@ void fragment() {
 		discard;
 	}
 	ALBEDO = tree_fade_colour(t.rgb / max(t.a, 0.001) * tint, thin);
+	if (impostor_normals) {
+		NORMAL = imp_view_normal(imp_normal(local, cells, cell2, weights), MODEL_MATRIX, VIEW_MATRIX);
+	}
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;
 }
