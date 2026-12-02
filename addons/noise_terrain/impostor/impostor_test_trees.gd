@@ -80,32 +80,39 @@ static func palm() -> Mesh:
 	return normalize(st.commit())
 
 
-## A round broadleaf: trunk, three limbs and a cloud of leaf clumps.
+## A round broadleaf: trunk and fourteen low-poly leaf clumps (about 290 triangles).
 static func broadleaf() -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	NoiseTerrain._cone(st, 0.0, 0.45, 0.05, 0.035, 7, Color(0.33, 0.24, 0.16))
-	var clump := SphereMesh.new()
-	clump.radius = 1.0
-	clump.height = 2.0
-	clump.radial_segments = 7
-	clump.rings = 4
-	var arrays := clump.get_mesh_arrays()
+	NoiseTerrain._cone(st, 0.0, 0.45, 0.05, 0.035, 6, Color(0.33, 0.24, 0.16))
+	var t := (1.0 + sqrt(5.0)) * 0.5
+	var ico: Array[Vector3] = [
+		Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0),
+		Vector3(0, -1, t), Vector3(0, 1, t), Vector3(0, -1, -t), Vector3(0, 1, -t),
+		Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1),
+	]
+	var faces: Array[int] = [
+		0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+		3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
+	]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	for c in 34:
-		var a := rng.randf() * TAU
-		var y := rng.randf_range(0.42, 0.95)
-		var spread := 0.34 * sqrt(maxf(0.0, 1.0 - pow((y - 0.66) / 0.32, 2.0)))
-		var r := rng.randf_range(0.3, 1.0) * spread
-		var centre := Vector3(cos(a) * r, y, sin(a) * r)
-		var size := rng.randf_range(0.07, 0.12)
-		var colour := Color(0.12 + rng.randf() * 0.08, 0.3 + rng.randf() * 0.12, 0.08)
-		st.set_color(colour)
-		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-		for i in idx:
-			st.add_vertex(centre + verts[i] * size)
+	# Rings of clumps: (height, distance out, count, size).
+	var rings := [[0.55, 0.17, 5, 0.14], [0.72, 0.15, 5, 0.14], [0.87, 0.09, 3, 0.12], [0.97, 0.0, 1, 0.11]]
+	for ring_i in rings.size():
+		var ring: Array = rings[ring_i]
+		for c in int(ring[2]):
+			var a := TAU * (c + 0.5 * ring_i) / float(ring[2]) + rng.randf_range(-0.25, 0.25)
+			var r: float = ring[1] * rng.randf_range(0.85, 1.15)
+			var centre := Vector3(cos(a) * r, float(ring[0]) + rng.randf_range(-0.03, 0.03), sin(a) * r)
+			var size: float = ring[3] * rng.randf_range(0.85, 1.15) / ico[0].length()
+			var squash := Vector3(size, size * 0.8, size)
+			var turn := Basis(Vector3.UP, rng.randf() * TAU)
+			st.set_color(Color(0.12 + rng.randf() * 0.08, 0.3 + rng.randf() * 0.12, 0.08))
+			# Each face reversed (the list winds anticlockwise from outside; Godot's front is clockwise).
+			for f in range(0, faces.size(), 3):
+				for k in [0, 2, 1]:
+					st.add_vertex(centre + turn * (ico[faces[f + k]] * squash))
 	st.generate_normals()
 	st.set_material(_material(false))
 	return normalize(st.commit())
