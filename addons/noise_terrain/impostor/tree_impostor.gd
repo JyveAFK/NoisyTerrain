@@ -16,6 +16,11 @@ const LAYOUT_NAMES: Array[String] = ["Full quad", "Tight quad", "Bands", "Triang
 @export var slices := 8
 @export var triangles := 4
 @export var atlas: Texture2D
+## The tree's surface normal for every view, packed to 0-1 (premultiplied like the atlas), or
+## null if the bake skipped it. Lights the impostor leaf by leaf.
+@export var normal_atlas: Texture2D
+## Light with normal_atlas when there is one (else as one flat card). Read by apply().
+var use_normals := true
 ## One entry per Layout: name, slots, corners (4 = quad, 3 = triangle), texture (the layout
 ## texture the shader reads), frames (per view, a PackedVector2Array of slots x 4 corners in
 ## tile space, 0-1 with v up).
@@ -35,9 +40,10 @@ func view_step_degrees() -> float:
 	return rad_to_deg(sqrt(TAU / float(frame_count())))
 
 
+## Memory for the atlas and, if baked, the normal atlas, with mips.
 func atlas_mb() -> float:
 	var side := float(views * tile_size)
-	return side * side * 4.0 * 1.333 / 1048576.0
+	return side * side * 4.0 * 1.333 / 1048576.0 * (2.0 if normal_atlas != null else 1.0)
 
 
 func triangle_count(layout: int) -> int:
@@ -76,6 +82,8 @@ func apply(material: ShaderMaterial, layout: int, blend: bool) -> void:
 	material.set_shader_parameter("impostor_center", center)
 	material.set_shader_parameter("impostor_radius", radius)
 	material.set_shader_parameter("impostor_blend", blend)
+	material.set_shader_parameter("impostor_normal_atlas", normal_atlas)
+	material.set_shader_parameter("impostor_normals", normal_atlas != null and use_normals)
 	material.set_shader_parameter("slot_count", int(layouts[layout].slots))
 
 

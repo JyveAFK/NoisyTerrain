@@ -29,6 +29,11 @@ var pad_px := 1.5
 ## Lighting for the bake: flat white ambient (plain colours, lit in the scene) as NoiseTerrain's
 ## card bake does.
 var flat_light := true
+## Also bake a normal atlas (the tree's surface normal for every view), so the impostor is lit
+## leaf by leaf like the model instead of as one flat card. Doubles the atlas memory.
+var bake_normals := true
+
+var _normal_image: Image
 
 
 func bake(mesh: Mesh, host: Node) -> TreeImpostor:
@@ -50,6 +55,10 @@ func bake(mesh: Mesh, host: Node) -> TreeImpostor:
 	_fit_layouts(rows, imp)
 	image.generate_mipmaps()
 	imp.atlas = ImageTexture.create_from_image(image)
+	if _normal_image != null:
+		_normal_image.generate_mipmaps()
+		imp.normal_atlas = ImageTexture.create_from_image(_normal_image)
+		_normal_image = null
 	imp.bake_seconds = float(Time.get_ticks_msec() - started) / 1000.0
 	progress.emit("done", 1, 1)
 	return imp
@@ -118,9 +127,21 @@ func _render_atlas(mesh: Mesh, host: Node, imp: TreeImpostor) -> Image:
 		ports[0].add_child(sun)
 		env.ambient_light_energy = 0.5
 	ports[0].add_child(model)
+	var image := await _render_views(ports, cameras, imp, "rendering views")
+	if image != null and bake_normals:
+		_set_normal_materials(model, mesh)
+		_normal_image = await _render_views(ports, cameras, imp, "rendering normals")
+	holder.queue_free()
+	return image
+
+
+## Every view into one atlas, a row of views at a time (one viewport per column).
+func _render_views(ports: Array[SubViewport], cameras: Array[Camera3D], imp: TreeImpostor, stage: String) -> Image:
+	var g := views
+	var t := tile_size
 	var image := Image.create(g * t, g * t, false, Image.FORMAT_RGBA8)
 	for j in g:
-		progress.emit("rendering views", j * g, g * g)
+		progress.emit(stage, j * g, g * g)
 		for i in g:
 			var d := oct_decode(Vector2((i + 0.5) / g, (j + 0.5) / g))
 			cameras[i].look_at_from_position(imp.center + d * imp.radius * 2.0, imp.center, view_up(d))
@@ -130,13 +151,30 @@ func _render_atlas(mesh: Mesh, host: Node, imp: TreeImpostor) -> Image:
 		for i in g:
 			var tile := ports[i].get_texture().get_image()
 			if tile == null or tile.is_empty():
-				holder.queue_free()
+				ports[0].get_parent().queue_free()
 				push_warning("TreeImpostorBaker: render failed (no display?)")
 				return null
 			tile.convert(Image.FORMAT_RGBA8)
 			image.blit_rect(tile, Rect2i(0, 0, t, t), Vector2i(i * t, j * t))
-	holder.queue_free()
 	return image
+
+
+## Swaps every surface to the normal pass, keeping its face culling and any alpha cut-out.
+static func _set_normal_materials(model: MeshInstance3D, mesh: Mesh) -> void:
+	var back: Shader = load("res://addons/noise_terrain/impostor/impostor_normal_bake_back.gdshader")
+	var both: Shader = load("res://addons/noise_terrain/impostor/impostor_normal_bake_disabled.gdshader")
+	for s in mesh.get_surface_count():
+		var src := mesh.surface_get_material(s)
+		var m := ShaderMaterial.new()
+		m.shader = back
+		if src is BaseMaterial3D:
+			var b := src as BaseMaterial3D
+			if b.cull_mode == BaseMaterial3D.CULL_DISABLED:
+				m.shader = both
+			if b.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and b.albedo_texture != null:
+				m.set_shader_parameter("albedo_texture", b.albedo_texture)
+				m.set_shader_parameter("alpha_cut", b.alpha_scissor_threshold)
+		model.set_surface_override_material(s, m)
 
 
 ## Each view's silhouette at a reduced size A: per row, the first and last column the tree

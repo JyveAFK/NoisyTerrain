@@ -15,6 +15,9 @@ uniform float impostor_views = 8.0;
 uniform vec3 impostor_center = vec3(0.0, 0.5, 0.0);
 uniform float impostor_radius = 0.6;
 uniform bool impostor_blend = true; // Blend the three nearest views (else nearest only).
+// The tree's normals for every view (its own space, packed to 0-1, premultiplied), if baked.
+uniform sampler2D impostor_normal_atlas : source_color, filter_linear_mipmap, repeat_disable;
+uniform bool impostor_normals = false;
 
 vec2 imp_oct_encode(vec3 d) {
 	d /= abs(d.x) + abs(d.y) + abs(d.z);
@@ -97,17 +100,23 @@ vec3 imp_card_point(vec3 d, vec2 corner) {
 	return r * (corner.x * 2.0 - 1.0) + u * (corner.y * 2.0 - 1.0);
 }
 
-// The atlas is premultiplied (baked over clear black), so colour = rgb / a.
-vec4 imp_sample_cell(vec2 cell, vec3 f_local) {
+// Where a point on the card falls in one view's tile of the atlas; off the tile gives x < 0.
+vec2 imp_cell_uv(vec2 cell, vec3 f_local) {
 	vec3 d = imp_oct_decode((cell + 0.5) / impostor_views);
 	vec3 r;
 	vec3 u;
 	imp_basis(d, r, u);
 	vec2 uv = vec2(dot(f_local, r), dot(f_local, u)) * 0.5 + 0.5;
 	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
-		return vec4(0.0);
+		return vec2(-1.0);
 	}
-	return texture(impostor_atlas, (cell + vec2(uv.x, 1.0 - uv.y)) / impostor_views);
+	return (cell + vec2(uv.x, 1.0 - uv.y)) / impostor_views;
+}
+
+// The atlas is premultiplied (baked over clear black), so colour = rgb / a.
+vec4 imp_sample_cell(vec2 cell, vec3 f_local) {
+	vec2 uv = imp_cell_uv(cell, f_local);
+	return uv.x < 0.0 ? vec4(0.0) : texture(impostor_atlas, uv);
 }
 
 vec4 imp_sample(vec3 f_local, vec4 f_cells, vec2 f_cell2, vec3 f_weights) {
@@ -119,4 +128,26 @@ vec4 imp_sample(vec3 f_local, vec4 f_cells, vec2 f_cell2, vec3 f_weights) {
 		s += imp_sample_cell(f_cell2, f_local) * f_weights.z;
 	}
 	return s;
+}
+
+vec4 imp_sample_normal_cell(vec2 cell, vec3 f_local) {
+	vec2 uv = imp_cell_uv(cell, f_local);
+	return uv.x < 0.0 ? vec4(0.0) : texture(impostor_normal_atlas, uv);
+}
+
+// The tree's normal here, in its own space, blended over the same views as the colour.
+vec3 imp_normal(vec3 f_local, vec4 f_cells, vec2 f_cell2, vec3 f_weights) {
+	vec4 s = imp_sample_normal_cell(f_cells.xy, f_local) * f_weights.x;
+	if (f_weights.y > 0.0) {
+		s += imp_sample_normal_cell(f_cells.zw, f_local) * f_weights.y;
+	}
+	if (f_weights.z > 0.0) {
+		s += imp_sample_normal_cell(f_cell2, f_local) * f_weights.z;
+	}
+	return normalize(s.rgb / max(s.a, 0.001) * 2.0 - 1.0 + vec3(0.0, 0.0001, 0.0));
+}
+
+// View-space NORMAL for the fragment shader from the tree's own-space normal.
+vec3 imp_view_normal(vec3 n_local, mat4 model, mat4 view) {
+	return normalize((view * vec4(mat3(model) * n_local, 0.0)).xyz);
 }

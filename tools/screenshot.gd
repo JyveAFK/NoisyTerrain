@@ -77,6 +77,9 @@ func _run() -> void:
 			# 0 models then cards, 1 models only, 2 cards only.
 			terrain.tree_draw = int(a.trim_prefix("--tree-draw=")) as NoiseTerrain.TreeDraw
 			tag += "_draw" + a.trim_prefix("--tree-draw=")
+		if a == "--no-normals":
+			terrain.impostor_normal_map = false
+			tag += "_flatlit"
 		if a == "--quick":
 			terrain.view_cells = 2
 			terrain.max_lod = 3

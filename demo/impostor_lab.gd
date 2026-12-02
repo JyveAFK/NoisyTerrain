@@ -24,6 +24,7 @@ var _slices: SpinBox
 var _tris: SpinBox
 var _collapse: CheckBox
 var _blend: CheckBox
+var _normals: CheckBox
 var _layout: OptionButton
 var _wire: CheckBox
 var _fixed_atlas: CheckBox
@@ -130,6 +131,8 @@ func _build_ui() -> void:
 	_tris = _spin(box, "Triangles", 1, 6, 4, 1)
 	_collapse = _check(box, "Collapse empty bands to nothing", true)
 	_blend = _check(box, "Blend the 3 nearest views", true)
+	_normals = _check(box, "Normal map (light each leaf)", true)
+	_normals.toggled.connect(_on_normals)
 	_button(box, "Bake", _bake)
 
 	_heading(box, "Show")
@@ -286,9 +289,9 @@ func _set_busy(on: bool, text := "") -> void:
 func _update_views_note() -> void:
 	var g := int(_views.value)
 	var t: int = TILES[_tile.selected]
-	var mb := pow(g * t, 2.0) * 4.0 * 1.333 / 1048576.0
-	_views_note.text = "%d views, about %.0f° apart (%d around the horizon). Atlas %d px, %.1f MB." % [
-		g * g, rad_to_deg(sqrt(TAU / float(g * g))), 4 * g - 4, g * t, mb]
+	var mb := pow(g * t, 2.0) * 4.0 * 1.333 / 1048576.0 * (2.0 if _normals.button_pressed else 1.0)
+	_views_note.text = "%d views, about %.0f° apart (%d around the horizon). Atlas %d px, %.1f MB%s." % [
+		g * g, rad_to_deg(sqrt(TAU / float(g * g))), 4 * g - 4, g * t, mb, " with the normal map" if _normals.button_pressed else ""]
 
 
 # ---------------------------------------------------------------- 3D
@@ -435,6 +438,7 @@ func _baker(views: int, tile: int) -> TreeImpostorBaker:
 	b.triangles = int(_tris.value)
 	b.collapse_empty = _collapse.button_pressed
 	b.blend_padding = _blend.button_pressed
+	b.bake_normals = _normals.button_pressed
 	b.progress.connect(func(stage: String, done: int, total: int) -> void:
 		_status.text = "Baking: %s %d / %d" % [stage, done, total])
 	return b
@@ -459,6 +463,18 @@ func _bake() -> void:
 	if _forest.tree_count > 0:
 		_forest.use(_imp, _layout.selected, _blend.button_pressed)
 	_show_stats()
+
+
+## Lights the impostor with its normal map or as a flat card; bakes the map if it is missing.
+func _on_normals(on: bool) -> void:
+	_update_views_note()
+	if _imp == null:
+		return
+	if on and _imp.normal_atlas == null:
+		_bake()
+		return
+	_imp.use_normals = on
+	_apply_layout()
 
 
 func _apply_layout() -> void:
