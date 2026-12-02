@@ -76,6 +76,12 @@ signal progress(done: int, total: int)
 @export var tree_max_cell_size: float = 1024.0
 ## Cells this size or smaller get tree models; larger ones get flat cards.
 @export var tree_model_cell_size: float = 256.0
+## Which built-in tree to use when tree_mesh is empty.
+@export var tree_preset: TreePreset = TreePreset.CONIFER
+## How trees are drawn. MODELS_THEN_CARDS: models up close, dissolving into cards (impostors, see
+## the Tree impostors group) further out. MODELS_ONLY: models at every distance (costly far out).
+## CARDS_ONLY: cards everywhere, even up close.
+@export var tree_draw: TreeDraw = TreeDraw.MODELS_THEN_CARDS
 ## Optional replacement for the built-in tree model: about 1 unit tall, base at the origin.
 ## Its materials are used (StandardMaterial3D colour, texture, vertex colours, roughness,
 ## UV scale, alpha scissor), and distant cards are baked from it at start-up.
@@ -116,6 +122,8 @@ signal progress(done: int, total: int)
 
 enum Profile { AUTO, FULL, LIGHT }
 enum ImpostorLayout { OFF, FULL_QUAD, TIGHT_QUAD, BANDS, TRIANGLES }
+enum TreePreset { CONIFER, PALM, BROADLEAF, TALL_PINE }
+enum TreeDraw { MODELS_THEN_CARDS, MODELS_ONLY, CARDS_ONLY }
 
 const _SHADERS := "res://addons/noise_terrain/shaders/"
 
@@ -175,7 +183,7 @@ func _ready() -> void:
 	print("[NoiseTerrain] stage 2/3: materials and tree meshes")
 	_make_materials()
 	_indices = _make_indices(cell_resolution)
-	var source := tree_mesh if tree_mesh != null else _make_tree_model()
+	var source := tree_mesh if tree_mesh != null else ImpostorTestTrees.preset(int(tree_preset))
 	_tree_model = _prepare_tree_model(source)
 	_tree_card = _make_tree_card()
 	await _bake_tree_card(source)
@@ -642,14 +650,24 @@ func _add_cell(r: Dictionary) -> void:
 		# Cards everywhere (the shader hides them up close); models as well in close cells,
 		# so the two can dissolve into each other by distance instead of swapping per cell.
 		cell.add_child(_tree_instance(r, _tree_card, _tree_card_material, false))
-		if r.size <= tree_model_cell_size:
+		if _cell_has_models(r.size):
 			cell.add_child(_tree_instance(r, _tree_model, null, true)) # Materials are on the mesh.
 	# Estimated GPU memory: vertex (position, normal, colour), 16-bit indices, tree instances
 	# (cards everywhere, models as well in close cells).
-	var trees_bytes: int = r.tree_count * 64 * (2 if r.size <= tree_model_cell_size else 1)
+	var trees_bytes: int = r.tree_count * 64 * (2 if _cell_has_models(r.size) else 1)
 	cell.set_meta("bytes", r.vertex_count * 20 + _indices.size() * 2 + trees_bytes)
 	add_child(cell)
 	_nodes[r.key] = cell
+
+
+## Whether a cell of this size carries tree models (it always carries cards).
+func _cell_has_models(size: float) -> bool:
+	match tree_draw:
+		TreeDraw.MODELS_ONLY:
+			return true
+		TreeDraw.CARDS_ONLY:
+			return false
+	return size <= tree_model_cell_size
 
 
 ## Which of a new cell's trees are new compared with what is on screen now: trees ranked at or
@@ -959,6 +977,12 @@ func _setup_tree_fades() -> void:
 	elif tree_model_cell_size < smallest: # No cell is small enough for models: cards everywhere.
 		_tree_fade.model_start = -2.0
 		_tree_fade.model_end = -1.0
+	if tree_draw == TreeDraw.MODELS_ONLY:
+		_tree_fade.model_start = far_limit * 10.0
+		_tree_fade.model_end = far_limit * 11.0
+	elif tree_draw == TreeDraw.CARDS_ONLY:
+		_tree_fade.model_start = -2.0
+		_tree_fade.model_end = -1.0
 	for m in _fade_materials():
 		m.set_shader_parameter("forest_floor_color", forest_floor_color)
 		m.set_shader_parameter("density_distance", _tree_fade.density)
@@ -1002,7 +1026,7 @@ func _prepare_tree_model(source: Mesh) -> ArrayMesh:
 		mesh.surface_set_material(i, material)
 		if not _tree_materials.has(material):
 			_tree_materials.append(material)
-	print("[NoiseTerrain] tree model: %d surface(s), %s" % [mesh.get_surface_count(), "built-in conifer" if tree_mesh == null else "your tree_mesh"])
+	print("[NoiseTerrain] tree model: %d surface(s), %s" % [mesh.get_surface_count(), ("built-in " + TreePreset.keys()[tree_preset].to_lower().replace("_", " ")) if tree_mesh == null else "your tree_mesh"])
 	return mesh
 
 

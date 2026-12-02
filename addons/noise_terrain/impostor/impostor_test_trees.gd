@@ -1,7 +1,8 @@
 class_name ImpostorTestTrees
 extends RefCounted
-## Test trees for the impostor lab, and loading your own: every mesh comes back 1 unit tall,
-## base at the origin, centred, which is what NoiseTerrain.tree_mesh expects.
+## The built-in trees (NoiseTerrain.tree_preset and the impostor lab use these), and loading
+## your own: every mesh comes back 1 unit tall, base at the origin, centred, which is what
+## NoiseTerrain.tree_mesh expects. Preset order matches NoiseTerrain.TreePreset.
 
 const PRESETS: Array[String] = ["NoiseTerrain conifer", "Palm", "Broadleaf", "Tall pine"]
 
