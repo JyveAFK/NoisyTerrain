@@ -252,7 +252,8 @@ func tree_weights(metric: float, rank: float) -> Vector2:
 	if u > 0.0:
 		var k := floorf(u)
 		keep = pow(2.0, -2.0 * (k + smoothstep(0.35, 1.0, u - k)))
-	var thin := (1.0 - smoothstep(0.25, 1.0, rank / keep)) * (1.0 - smoothstep(_tree_fade.far_start, _tree_fade.far_end, metric))
+	var r := 0.25 + (rank - 0.25) * 0.1 if rank > 0.25 else rank # As tree_thin() in the shader.
+	var thin := (1.0 - smoothstep(maxf(r, 0.25), 1.0, r / keep)) * (1.0 - smoothstep(_tree_fade.far_start, _tree_fade.far_end, metric))
 	var share := 1.0 - smoothstep(_tree_fade.model_start, _tree_fade.model_end, metric)
 	return Vector2(thin * share, thin * (1.0 - share))
 

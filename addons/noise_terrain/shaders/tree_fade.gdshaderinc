@@ -36,10 +36,14 @@ float tree_keep(float m) {
 }
 
 // 1 = fully shown, 0 = gone. Each tree fades while the kept share drops from 4x its rank
-// to its rank, which spreads each fade over most of one ramp.
+// to its rank, which spreads each fade over most of one ramp. The kept share is at most 1, so
+// the finest level's trees (rank 0.25 to 1) fade from 1 instead: they are solid while all trees
+// are kept, not half dissolved at every distance. Their ranks are squeezed into 0.25-0.325 so
+// even the last of them still has a gentle fade (all are gone by 0.25, as before).
 float tree_thin(float m, float rank) {
 	float near_far = 1.0 - smoothstep(far_fade_start, far_fade_end, m);
-	return (1.0 - smoothstep(0.25, 1.0, rank / tree_keep(m))) * near_far;
+	float r = rank > 0.25 ? 0.25 + (rank - 0.25) * 0.1 : rank;
+	return (1.0 - smoothstep(max(r, 0.25), 1.0, r / tree_keep(m))) * near_far;
 }
 
 // Share of the forest still drawn as trees at this distance (1 close in, falling with
