@@ -102,6 +102,14 @@ Settings on `NoiseTerrain`:
 
 The console prints the fade distances at start-up. They are worked out from `cell_size`,
 `max_lod`, `lod_distance` and `tree_detail_boost`, so they stay in step if you change those.
+**Which tree, and how it is drawn.** `tree_preset` picks the built-in tree (conifer, palm,
+broadleaf, tall pine) when `tree_mesh` is empty. `tree_draw` picks how trees are drawn:
+`MODELS_THEN_CARDS` (default: models up close, cards further out, where the cards are the
+impostors set in the Tree impostors group, or the flat card when that is `OFF`), `MODELS_ONLY`
+(models at every distance; costly far out) or `CARDS_ONLY` (cards everywhere, even up close).
+With the default distances the cards only take over beyond about 500 m, so to see the
+impostors close up, use `CARDS_ONLY`.
+
 **Your own tree model.** Set `tree_mesh` (about 1 unit tall, base at the origin; any mesh,
 including a PrimitiveMesh such as a few-sided SphereMesh hemisphere). Its materials are kept:
 each surface's StandardMaterial3D colour, texture, vertex-colour setting, roughness, UV scale
