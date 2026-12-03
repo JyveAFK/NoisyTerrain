@@ -40,6 +40,17 @@ Every height comes only from world position and the seed, so the same seed alway
 - Progress is printed to the console (stage, cells done / total, per cent) and sent on the
   `progress(done, total)` signal, which the demo HUD shows.
 
+## What gets built first
+
+The big cells are always built first, as a safety net. After that, cells are built in order
+of distance measured in cell widths, with the camera's view counted in: a cell straight ahead
+counts as `view_priority` times closer (3 by default), one beside the view at its true
+distance, and one behind as `view_priority` times further. The waiting cells are re-ordered
+when you move, and when the camera turns more than `view_resort_degrees` (15) even if it stands
+still. Set `view_priority` to 1 for distance only. `tools/view_priority_test.gd` checks it: in
+the demo world, the ground 500 m ahead now has its finest cell after 164 of 373 cells instead
+of 293.
+
 ## Keeping cells (the cache)
 
 Cells you move away from are not thrown away: they are hidden and kept, so coming back shows
