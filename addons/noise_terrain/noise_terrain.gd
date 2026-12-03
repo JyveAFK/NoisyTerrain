@@ -63,6 +63,12 @@ signal progress(done: int, total: int)
 @export var shift_distance: float = 8192.0
 ## Move the target back with the world when the origin shifts.
 @export var move_target_on_shift: bool = true
+## Build cells in front of the camera first. Once the big safety-net cells are done, a cell
+## straight ahead counts as this many times closer than it is, one beside the view as its
+## true distance, and one behind as view_priority times further. 1 = distance only.
+@export_range(1.0, 8.0) var view_priority: float = 3.0
+## Re-order the waiting cells when the camera turns this many degrees, even standing still.
+@export_range(5.0, 90.0) var view_resort_degrees: float = 15.0
 
 @export_group("Water")
 @export var water: bool = true
@@ -140,6 +146,7 @@ var _was_split := {} # Cells split on the last selection (for the merge margin).
 var _build_count := 0
 var _select_at := Vector3.ZERO # World x, z and altitude term of the last selection.
 var _queue: Array[Vector3i] = []
+var _view_at := [Vector3.ZERO, Vector3.ZERO] # Camera position and direction at the last sort.
 var _running := {}
 var _results: Array = []
 var _mutex := Mutex.new()
@@ -306,6 +313,8 @@ func _process(delta: float) -> void:
 	if p.distance_to(_last_select) > smallest * 0.35:
 		_last_select = p
 		_select(p.x + _origin_x, p.y, p.z + _origin_z)
+	elif _queue.size() > 1 and _view_turned():
+		_sort_queue()
 	_start_jobs()
 	_collect()
 	if _water_node != null:
@@ -364,9 +373,7 @@ func _select(wx: float, wy: float, wz: float) -> void:
 	for key in _base:
 		if not _desired.has(key) and not _nodes.has(key) and not _running.has(key):
 			_queue.append(key)
-	# Most urgent last, so pop_back() hands it out. Big cells always go first (they are the
-	# safety net); after that, urgency is distance measured in cell widths.
-	_queue.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return _urgency(a) > _urgency(b))
+	_sort_queue()
 	var waiting := _queue.size() + _running.size()
 	if waiting > 0:
 		if _batch_done >= _batch_total:
@@ -465,10 +472,55 @@ func _drop_cached(key: Vector3i) -> void:
 	cell.queue_free()
 
 
+## Orders the waiting cells, most urgent last, so pop_back() hands it out. Big cells always
+## go first (they are the safety net); after that, urgency is distance measured in cell
+## widths, shortened for cells in front of the camera and lengthened for those behind it.
+func _sort_queue() -> void:
+	_view_at = _view()
+	var urgency := {}
+	for key in _queue:
+		urgency[key] = _urgency(key)
+	_queue.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return urgency[a] > urgency[b])
+
+
 func _urgency(key: Vector3i) -> float:
 	if key.x == 0:
 		return -1.0
-	return _desired[key] * float(1 << key.x)
+	var widths: float = _desired.get(key, 0.0) * float(1 << key.x) / settings.cell_size
+	return widths * _view_factor(key)
+
+
+## The camera's position (scene) and the way it looks, or a zero direction if there is none.
+func _view() -> Array:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null:
+		return [Vector3.ZERO, Vector3.ZERO]
+	return [camera.global_position, -camera.global_transform.basis.z]
+
+
+func _view_turned() -> bool:
+	var now := _view()
+	var was: Vector3 = _view_at[1]
+	var dir: Vector3 = now[1]
+	if dir == Vector3.ZERO or was == Vector3.ZERO:
+		return false
+	return was.dot(dir) < cos(deg_to_rad(view_resort_degrees))
+
+
+## 1 / view_priority straight ahead, 1 at the side, view_priority behind.
+func _view_factor(key: Vector3i) -> float:
+	var dir: Vector3 = _view_at[1]
+	if dir == Vector3.ZERO or view_priority <= 1.0:
+		return 1.0
+	var size := settings.cell_size / float(1 << key.x)
+	var cx := (float(key.y) + 0.5) * size
+	var cz := (float(key.z) + 0.5) * size
+	var centre := Vector3(cx - _origin_x, settings.height(cx, cz), cz - _origin_z)
+	var to := centre - (_view_at[0] as Vector3)
+	if to.length() < size * 0.75:
+		return 1.0 / view_priority # The camera is over this cell: it is in view whatever the angle.
+	var facing := to.normalized().dot(dir)
+	return pow(view_priority, -clampf(facing * 1.4, -1.0, 1.0))
 
 
 static func _parent(key: Vector3i) -> Vector3i:
