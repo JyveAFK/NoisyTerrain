@@ -806,12 +806,13 @@ func _build(key: Vector3i) -> void:
 			var g := (j + 1) * gw + i + 1
 			var h := heights[g]
 			var normal := Vector3(heights[g - 1] - heights[g + 1], 2.0 * step, heights[g - gw] - heights[g + gw]).normalized()
-			var moist := s.moisture(ox + float(i) * step, wz)
+			var vx := ox + float(i) * step
+			var moist := s.moisture(vx, wz)
 			var forest := forest_cover(s, moist, h, normal.y)
 			var v := j * vw + i
 			vertices[v] = Vector3(float(i) * step, h, float(j) * step)
 			normals[v] = normal
-			colours[v] = Color(moist, forest, 0.0, 1.0)
+			colours[v] = Color(moist, forest, s.ground_extra(vx, wz), 1.0)
 			low = minf(low, h)
 			high = maxf(high, h)
 
@@ -867,7 +868,7 @@ func _build(key: Vector3i) -> void:
 				var wx := (float(fx) + _hash(fx, fz, 11)) * fine_size
 				var wz := (float(fz) + _hash(fx, fz, 12)) * fine_size
 				# Forest test on the true ground, not this cell's mesh, so every level agrees.
-				var moist := s.moisture(wx, wz)
+				var moist := s.tree_moisture(wx, wz)
 				if moist <= 0.46:
 					continue
 				var ht := s.height(wx, wz)
