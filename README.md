@@ -39,6 +39,9 @@ Every height comes only from world position and the seed, so the same seed alway
   `origin_shifted(offset)` to move your own nodes. `get_height(x, z)` gives ground height.
 - Progress is printed to the console (stage, cells done / total, per cent) and sent on the
   `progress(done, total)` signal, which the demo HUD shows.
+- `is_ready_around(radius, ahead_radius)` says when a loading screen can come down: no
+  holes anywhere in view, full detail within `radius` metres of the target, and within
+  `ahead_radius` metres in front of the camera. It doesn't wait for far cells or the ones behind.
 
 ## What gets built first
 

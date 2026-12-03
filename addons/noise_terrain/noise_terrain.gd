@@ -243,6 +243,27 @@ func is_loading() -> bool:
 	return _last_select.x == INF or not _queue.is_empty() or not _running.is_empty()
 
 
+## True once there are no holes anywhere in view (every big cell is built), the cells within
+## radius metres of the target are built at full detail, and so are the cells within
+## ahead_radius metres in front of the camera. Good for hiding the world behind a loading
+## screen until it looks right, without waiting for every far cell or the ones behind you.
+func is_ready_around(radius: float, ahead_radius: float = 0.0) -> bool:
+	if _last_select.x == INF:
+		return false
+	for key in _base:
+		if not _nodes.has(key):
+			return false
+	if ahead_radius > 0.0:
+		_view_at = _view()
+	for key in _desired:
+		if _nodes.has(key):
+			continue
+		var d := float(_desired[key])
+		if d < radius or (d < ahead_radius and _view_factor(key) < 1.0):
+			return false
+	return true
+
+
 ## Seconds on the tree fade clock (see tree_fresh in tree_fade.gdshaderinc).
 func get_tree_clock() -> float:
 	return _clock
