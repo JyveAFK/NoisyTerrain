@@ -28,6 +28,9 @@ func _trial(priority: float) -> Dictionary:
 	terrain.trees = false # Tree bakes need a GPU; the order of cells is what is tested.
 	terrain.max_jobs = 2
 	terrain.view_priority = priority
+	# Stand-ins build every coarse cell of the big cell you are in first, ahead or behind (so
+	# the big cell can step aside); turn them off to test the view order on its own.
+	terrain.stand_in_levels = 0
 	var camera := Camera3D.new()
 	var at := Vector3(1500.0, 400.0, 1500.0)
 	camera.look_at_from_position(at, at + Vector3(1.0, -0.25, 0.0)) # Looking along +x, a little down.

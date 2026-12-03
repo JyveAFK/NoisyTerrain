@@ -69,6 +69,13 @@ signal progress(done: int, total: int)
 @export_range(1.0, 8.0) var view_priority: float = 3.0
 ## Re-order the waiting cells when the camera turns this many degrees, even standing still.
 @export_range(5.0, 90.0) var view_resort_degrees: float = 15.0
+## Stand-in cells for a first build. A big cell only switches over to its smaller cells
+## once every one of them is ready (so there are never gaps), and on a first build (start-up,
+## or a big cell you have not been near) that means waiting for the whole big cell. So it
+## first builds a middle-sized stand-in this many levels above the finest cells (a few of
+## them, quickly), after the big cells; the ground under and ahead of you then sharpens
+## stand-in by stand-in, nearest first, and works outwards. 0 = no stand-ins.
+@export_range(0, 4) var stand_in_levels: int = 1
 
 @export_group("Water")
 @export var water: bool = true
@@ -139,6 +146,8 @@ const _SHADERS := "res://addons/noise_terrain/shaders/"
 var _nodes := {} # Vector3i(lod, x, z) -> MeshInstance3D, built and in the scene
 var _desired := {} # Vector3i -> distance, the cells we want on screen
 var _base := {} # Every big cell in range. These are always built and kept as a safety net.
+var _stand_ins := {} # Vector3i -> distance: middle-sized cells covering a first build (stand_in_levels).
+var _stand_in_roots := {} # The big cells those are in.
 var _active := {} # Big cells currently shown as a stand-in because finer cells are late.
 var _cache := {} # Vector3i -> MeshInstance3D: built cells no longer wanted, kept hidden for reuse.
 var _cache_bytes := 0
@@ -244,7 +253,7 @@ func is_loading() -> bool:
 
 
 ## True once there are no holes anywhere in view (every big cell is built), the cells within
-## radius metres of the target are built at full detail, and so are the cells within
+## radius metres of the target are on screen at full detail, and so are the cells within
 ## ahead_radius metres in front of the camera. Good for hiding the world behind a loading
 ## screen until it looks right, without waiting for every far cell or the ones behind you.
 func is_ready_around(radius: float, ahead_radius: float = 0.0) -> bool:
@@ -256,7 +265,9 @@ func is_ready_around(radius: float, ahead_radius: float = 0.0) -> bool:
 	if ahead_radius > 0.0:
 		_view_at = _view()
 	for key in _desired:
-		if _nodes.has(key):
+		# Built is not enough: a big cell keeps covering its smaller cells until all of them
+		# are ready, so wait until these are actually on screen.
+		if _nodes.has(key) and _nodes[key].visible:
 			continue
 		var d := float(_desired[key])
 		if d < radius or (d < ahead_radius and _view_factor(key) < 1.0):
@@ -386,9 +397,13 @@ func _select(wx: float, wy: float, wz: float) -> void:
 				_visit(0, cx + dx, cz + dz, wx, wz, altitude, split_now)
 	_was_split = split_now
 	_select_at = Vector3(wx, wz, altitude)
+	_pick_stand_ins(wx, wz, altitude)
 	_reuse_cached()
 	_queue.clear()
 	for key in _desired:
+		if not _nodes.has(key) and not _running.has(key):
+			_queue.append(key)
+	for key in _stand_ins:
 		if not _nodes.has(key) and not _running.has(key):
 			_queue.append(key)
 	for key in _base:
@@ -404,6 +419,32 @@ func _select(wx: float, wy: float, wz: float) -> void:
 		_batch_total = _batch_done + waiting
 	_resolve()
 	_trim_cache(wx, wz, altitude)
+
+
+## Stand-ins for finer cells still to come in big cells being built for the first time (no
+## smaller cell of theirs on hand to stand in instead): their ancestor at the stand-in level.
+func _pick_stand_ins(wx: float, wz: float, altitude: float) -> void:
+	var old := _stand_ins
+	_stand_ins = {}
+	_stand_in_roots = {}
+	var level := _stand_in_level()
+	if level <= 0:
+		return
+	var worked := {} # Big cells that already have smaller cells (other than stand-ins) built.
+	for key in _nodes:
+		if key.x > 0 and not old.has(key):
+			worked[_root_of(key)] = true
+	for key in _desired:
+		if key.x <= level or _nodes.has(key):
+			continue
+		var k: Vector3i = key
+		while k.x > level:
+			k = _parent(k)
+		# Keep the stand-ins already chosen while their cells are still coming; add new ones
+		# only in big cells being built for the first time.
+		if not _stand_ins.has(k) and (old.has(k) or not worked.has(_root_of(key))):
+			_stand_ins[k] = _cell_distance(k, wx, wz, altitude)
+			_stand_in_roots[_root_of(k)] = true
 
 
 func _visit(lod: int, x: int, z: int, wx: float, wz: float, altitude: float, split_now: Dictionary) -> void:
@@ -437,7 +478,7 @@ func _cell_distance(key: Vector3i, wx: float, wz: float, altitude: float) -> flo
 func _reuse_cached() -> void:
 	if _cache.is_empty():
 		return
-	for wanted in [_desired, _base]:
+	for wanted in [_desired, _base, _stand_ins]:
 		for key in wanted:
 			if _nodes.has(key) or not _cache.has(key):
 				continue
@@ -494,8 +535,10 @@ func _drop_cached(key: Vector3i) -> void:
 
 
 ## Orders the waiting cells, most urgent last, so pop_back() hands it out. Big cells always
-## go first (they are the safety net); after that, urgency is distance measured in cell
-## widths, shortened for cells in front of the camera and lengthened for those behind it.
+## go first (they are the safety net), then the stand-ins and the other cells no finer than
+## them (so the big cells can step aside), then the rest. Within each, urgency is distance
+## measured in cell widths, shortened for cells in front of the camera and lengthened for
+## those behind it.
 func _sort_queue() -> void:
 	_view_at = _view()
 	var urgency := {}
@@ -506,9 +549,20 @@ func _sort_queue() -> void:
 
 func _urgency(key: Vector3i) -> float:
 	if key.x == 0:
-		return -1.0
-	var widths: float = _desired.get(key, 0.0) * float(1 << key.x) / settings.cell_size
-	return widths * _view_factor(key)
+		return -3000000.0
+	var distance: float = _desired.get(key, _stand_ins.get(key, 0.0))
+	var widths: float = distance * float(1 << key.x) / settings.cell_size
+	var u := widths * _view_factor(key)
+	if _stand_ins.has(key) or (key.x <= _stand_in_level() and _stand_in_roots.has(_root_of(key))):
+		u -= 2000000.0 # Stand-ins, and the coarse cells beside them, so their big cell can step aside.
+	return u
+
+
+## The level stand-ins are built at (0 when there are none).
+func _stand_in_level() -> int:
+	# At least level 2: a cell is only counted as covering a gap from level 2 down.
+	var level := maxi(max_lod - stand_in_levels, 2)
+	return level if stand_in_levels > 0 and level < max_lod else 0
 
 
 ## The camera's position (scene) and the way it looks, or a zero direction if there is none.
@@ -601,8 +655,8 @@ func _resolve() -> void:
 			var k: Vector3i = key
 			while k.x > 1:
 				k = _parent(k)
-				if _nodes.has(k) and _nodes[k].visible:
-					covered = true
+				if _nodes.has(k) and (_nodes[k].visible or (kept.has(k) and _stand_ins.has(k))):
+					covered = true # (A built stand-in covers it: it is shown below once the big cell steps aside.)
 					break
 			if not covered:
 				while k.x > 0:
@@ -611,7 +665,7 @@ func _resolve() -> void:
 		for root in spare_roots:
 			var cell: MeshInstance3D = _nodes[root]
 			if _active.has(root):
-				if blocked.has(root):
+				if blocked.has(root) and holes.has(root):
 					kept[root] = true
 				else:
 					_active.erase(root)
@@ -625,6 +679,13 @@ func _resolve() -> void:
 						_nodes[key].visible = false
 			else:
 				cell.visible = false
+
+	# Built stand-ins still waiting on their smaller cells show, unless the big cell under them
+	# is still up (it steps aside once nothing else in it is missing).
+	for key in kept:
+		if _stand_ins.has(key):
+			var root := _root_of(key)
+			_nodes[key].visible = not (_nodes.has(root) and _nodes[root].visible)
 
 	for key in _desired:
 		if _nodes.has(key):
@@ -696,7 +757,7 @@ func _collect() -> void:
 		if _nodes.has(key) or _cache.has(key):
 			continue
 		_add_cell(r)
-		if not (_desired.has(key) or _base.has(key)):
+		if not (_desired.has(key) or _base.has(key) or _stand_ins.has(key)):
 			_retire(key) # Arrived after it stopped being wanted: keep it for later.
 	_resolve()
 	_trim_cache(_select_at.x, _select_at.y, _select_at.z)
