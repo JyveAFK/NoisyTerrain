@@ -156,6 +156,19 @@ func moisture(x: float, z: float) -> float:
 	return clampf(_moist.get_noise_2d(x, z) * 0.9 + 0.5, 0.0, 1.0)
 
 
+## Moisture used to place trees (forest above about 0.46). Same as moisture() unless a
+## subclass wants trees somewhere the ground colour should not say forest (hedgerows, say).
+## Safe on any thread after prepare().
+func tree_moisture(x: float, z: float) -> float:
+	return moisture(x, z)
+
+
+## A spare 0 to 1 value stored per terrain vertex (COLOR.b) for a custom terrain shader.
+## 0 everywhere by default. Safe on any thread after prepare().
+func ground_extra(_x: float, _z: float) -> float:
+	return 0.0
+
+
 ## Ground height in metres at a world position. Safe on any thread after prepare().
 func height(x: float, z: float) -> float:
 	var h := _noise_height(x, z)

@@ -27,6 +27,15 @@ Built and tested in Godot 4.5.1 (Forward+). Everything is GDScript and shaders.
 
 Every height comes only from world position and the seed, so the same seed always gives the same world.
 
+Hooks for a subclass of `NoiseTerrainSettings` (a game's own world shape), besides
+`_noise_height()` and `moisture()`:
+
+- **`tree_moisture(x, z)`**: the moisture trees are placed with (same as `moisture()` unless
+  overridden). Lets trees grow where the ground colour should not say forest, such as
+  hedgerows a custom terrain shader draws itself.
+- **`ground_extra(x, z)`**: a spare 0 to 1 value stored per terrain vertex in `COLOR.b` (0 by
+  default) for a custom terrain shader to read.
+
 ## How the cells work (`NoiseTerrain`)
 
 - The world is a grid of big cells (`cell_size`, 4096 m). A cell splits into four as you get

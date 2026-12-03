@@ -1,6 +1,7 @@
 shader_type spatial;
 // Colours the ground from height, slope and the climate values stored per vertex
-// (COLOR.r = moisture, COLOR.g = forest cover), and adds the cloud shadows.
+// (COLOR.r = moisture, COLOR.g = forest cover; COLOR.b is spare, see
+// NoiseTerrainSettings.ground_extra), and adds the cloud shadows.
 // Where there is forest, the ground gets a darker forest-floor tint at every distance, and
 // takes on the canopy colour as the trees thin out with distance (see tree_fade.gdshaderinc).
 
