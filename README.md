@@ -50,7 +50,8 @@ Hooks for a subclass of `NoiseTerrainSettings` (a game's own world shape), besid
   `progress(done, total)` signal, which the demo HUD shows.
 - `is_ready_around(radius, ahead_radius)` says when a loading screen can come down: no
   holes anywhere in view, full detail within `radius` metres of the target, and within
-  `ahead_radius` metres in front of the camera. It doesn't wait for far cells or the ones behind.
+  `ahead_radius` metres in front of the camera, all of it actually shown (not only built).
+  It doesn't wait for far cells or the ones behind.
 
 ## What gets built first
 
@@ -62,6 +63,14 @@ when you move, and when the camera turns more than `view_resort_degrees` (15) ev
 still. Set `view_priority` to 1 for distance only. `tools/view_priority_test.gd` checks it: in
 the demo world, the ground 500 m ahead now has its finest cell after 164 of 373 cells instead
 of 293.
+
+**Stand-in cells (the area around you first).** A big cell only switches to its smaller cells
+once every one of them is ready, so there are never gaps. On a first build that would mean
+waiting for the whole 4 km cell before anything near you sharpens. So after the big cells it
+builds a layer of middle-sized stand-ins, `stand_in_levels` levels above the finest (1 by
+default, 0 turns them off). The big cell steps aside for those, then the ground under and
+ahead of you sharpens stand-in by stand-in, nearest first, and works outwards. In the glider
+game the launch area was shown at 15.6 s instead of only when everything was done (about 23 s).
 
 ## Keeping cells (the cache)
 
