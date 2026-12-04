@@ -30,7 +30,17 @@ varying vec3 world_pos;
 varying vec3 world_normal;
 varying float sun_shade;
 
+// How many levels coarser the shown cell across each edge is (z-, z+, x-, x+); set per cell
+// by NoiseTerrain. Edge points move onto the coarser cell's edge (CUSTOM0 holds the moves for
+// 1 to 4 levels, UV.x which edge the point is on), so no crack or skirt wall shows.
+instance uniform vec4 edge_drop = vec4(0.0);
+
 void vertex() {
+	int edge = int(UV.x + 0.5);
+	if (edge > 0) {
+		float d = edge == 1 ? edge_drop.x : (edge == 2 ? edge_drop.y : (edge == 3 ? edge_drop.z : edge_drop.w));
+		VERTEX.y += d < 0.5 ? 0.0 : (d < 1.5 ? CUSTOM0.x : (d < 2.5 ? CUSTOM0.y : (d < 3.5 ? CUSTOM0.z : CUSTOM0.w)));
+	}
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = MODEL_NORMAL_MATRIX * NORMAL;
 }
