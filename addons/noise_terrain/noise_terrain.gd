@@ -142,6 +142,7 @@ enum TreePreset { CONIFER, PALM, BROADLEAF, TALL_PINE }
 enum TreeDraw { MODELS_THEN_CARDS, MODELS_ONLY, CARDS_ONLY }
 
 const _SHADERS := "res://addons/noise_terrain/shaders/"
+const _MAX_EDGE_DROP := 4 # Edges are stitched to neighbours up to this many levels coarser.
 
 var _nodes := {} # Vector3i(lod, x, z) -> MeshInstance3D, built and in the scene
 var _desired := {} # Vector3i -> distance, the cells we want on screen
@@ -697,7 +698,30 @@ func _resolve() -> void:
 					show = false
 					break
 			_nodes[key].visible = show
+	_update_edge_drops()
 	_start_fresh_fades()
+
+
+## Tells each shown cell how many levels coarser the shown cell across each of its edges is
+## (0 when it is the same size or finer), so the terrain shader can bend the edge onto it.
+func _update_edge_drops() -> void:
+	var sides: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
+	for key in _nodes:
+		var cell: MeshInstance3D = _nodes[key]
+		if not cell.visible:
+			continue
+		var drops := Vector4.ZERO
+		for e in 4:
+			var nx: int = key.y + sides[e].x
+			var nz: int = key.z + sides[e].y
+			for d in range(1, key.x + 1):
+				var k := Vector3i(key.x - d, nx >> d, nz >> d)
+				if _nodes.has(k) and _nodes[k].visible:
+					drops[e] = float(mini(d, _MAX_EDGE_DROP))
+					break
+		if cell.get_meta("edge_drop", Vector4.ZERO) != drops:
+			cell.set_meta("edge_drop", drops)
+			cell.set_instance_shader_parameter("edge_drop", drops)
 
 
 ## Starts the fade-in of a cell's new trees the first time it is shown.
@@ -790,10 +814,10 @@ func _add_cell(r: Dictionary) -> void:
 		cell.add_child(_tree_instance(r, _tree_card, _tree_card_material, false))
 		if _cell_has_models(r.size):
 			cell.add_child(_tree_instance(r, _tree_model, null, true)) # Materials are on the mesh.
-	# Estimated GPU memory: vertex (position, normal, colour), 16-bit indices, tree instances
+	# Estimated GPU memory: vertex (position, normal, colour, edge stitching), 16-bit indices, tree instances
 	# (cards everywhere, models as well in close cells).
 	var trees_bytes: int = r.tree_count * 64 * (2 if _cell_has_models(r.size) else 1)
-	cell.set_meta("bytes", r.vertex_count * 20 + _indices.size() * 2 + trees_bytes)
+	cell.set_meta("bytes", r.vertex_count * 44 + _indices.size() * 2 + trees_bytes)
 	add_child(cell)
 	_nodes[r.key] = cell
 
@@ -909,14 +933,49 @@ func _build(key: Vector3i) -> void:
 			normals[dst] = normals[src]
 			colours[dst] = colours[src]
 
+	# Edge stitching: where the cell next door is coarser, its edge is a straight line between
+	# its own (wider spaced) points, so this cell's edge points in between sit above or below
+	# it and leave a crack, which the skirt fills with a wall. For each edge point, store how
+	# far it has to move to lie on that line when the neighbour is 1, 2, 3 or 4 levels coarser
+	# (CUSTOM0), and which edge it is on (UV.x, 1 to 4). The terrain shader picks the right one
+	# from the cell's edge_drop, set in _update_edge_drops().
+	var edge_shift := PackedFloat32Array()
+	edge_shift.resize((main + 4 * vw) * 4)
+	var edge_id := PackedVector2Array()
+	edge_id.resize(main + 4 * vw)
+	for e in 4:
+		var along: int = key.y if e < 2 else key.z
+		for k in range(1, n):
+			var src := _edge_vertex(e, k, n)
+			var shifts := Vector4.ZERO
+			for d in range(1, _MAX_EDGE_DROP + 1):
+				var dd := mini(d, key.x) # Never coarser than a big cell.
+				if dd == 0:
+					break
+				var m := 1 << dd
+				var offset := (along - ((along >> dd) << dd)) * n # This cell's start on the coarse grid, in steps.
+				var k0 := (((offset + k) >> dd) << dd) - offset
+				var t := float(k - k0) / float(m)
+				var line := lerpf(_edge_height(e, k0, n, heights, gw, ox, oz, step), _edge_height(e, k0 + m, n, heights, gw, ox, oz, step), t)
+				shifts[d - 1] = line - vertices[src].y
+			for v in [src, main + e * vw + k]: # The point and the skirt point under it.
+				edge_shift[v * 4] = shifts.x
+				edge_shift[v * 4 + 1] = shifts.y
+				edge_shift[v * 4 + 2] = shifts.z
+				edge_shift[v * 4 + 3] = shifts.w
+				edge_id[v] = Vector2(float(e + 1), 0.0)
+
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colours
+	arrays[Mesh.ARRAY_TEX_UV] = edge_id
+	arrays[Mesh.ARRAY_CUSTOM0] = edge_shift
 	arrays[Mesh.ARRAY_INDEX] = _indices
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+			Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	mesh.surface_set_material(0, terrain_material)
 	mesh.custom_aabb = AABB(Vector3(0.0, low - skirt, 0.0), Vector3(size, high - low + skirt + tree_height * 4.0, size))
 
@@ -1017,6 +1076,28 @@ func _build(key: Vector3i) -> void:
 	_mutex.lock()
 	_results.append(result)
 	_mutex.unlock()
+
+
+## Vertex index of point k along edge e (0: z = 0, 1: z = size, 2: x = 0, 3: x = size).
+static func _edge_vertex(e: int, k: int, n: int) -> int:
+	var vw := n + 1
+	match e:
+		0:
+			return k
+		1:
+			return n * vw + k
+		2:
+			return k * vw
+	return k * vw + n
+
+
+## Ground height at point k along edge e, which may lie past the cell's corners.
+func _edge_height(e: int, k: int, n: int, heights: PackedFloat32Array, gw: int, ox: float, oz: float, step: float) -> float:
+	var i := k if e < 2 else (0 if e == 2 else n)
+	var j := k if e >= 2 else (0 if e == 0 else n)
+	if i >= -1 and i <= n + 1 and j >= -1 and j <= n + 1:
+		return heights[(j + 1) * gw + i + 1]
+	return settings.height(ox + float(i) * step, oz + float(j) * step)
 
 
 static func _hash(x: int, y: int, salt: int) -> float:

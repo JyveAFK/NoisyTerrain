@@ -43,7 +43,7 @@ Hooks for a subclass of `NoiseTerrainSettings` (a game's own world shape), besid
 - Old cells stay until their replacements are built, so there are no holes or double draws.
 - Big cells are always built first as a safety net. If you outrun the builders you see
   coarse ground, never a gap.
-- Skirts hide the cracks between cells of different detail.
+- Edges are stitched: where a cell meets a coarser one, the terrain shader bends its edge points onto the coarser cell's edge (per-cell `edge_drop`, up to 4 levels), so no cracks open. Skirts stay underneath as a safety net. `tools/seam_test.gd` measures it.
 - A floating origin re-centres the world every `shift_distance` metres. Connect to
   `origin_shifted(offset)` to move your own nodes. `get_height(x, z)` gives ground height.
 - Progress is printed to the console (stage, cells done / total, per cent) and sent on the
