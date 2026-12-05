@@ -48,6 +48,10 @@ Hooks for a subclass of `NoiseTerrainSettings` (a game's own world shape), besid
   `origin_shifted(offset)` to move your own nodes. `get_height(x, z)` gives ground height.
 - Progress is printed to the console (stage, cells done / total, per cent) and sent on the
   `progress(done, total)` signal, which the demo HUD shows.
+- `stage_started(step, total, title)` is sent as each start-up stage begins (preparing the
+  terrain, preparing the trees, building the world), and a frame is drawn after each, so a
+  loading screen can say what it is doing. `start_stage` / `start_stage_title` hold the
+  current one for a screen that connects late.
 - `is_ready_around(radius, ahead_radius)` says when a loading screen can come down: no
   holes anywhere in view, full detail within `radius` metres of the target, and within
   `ahead_radius` metres in front of the camera, all of it actually shown (not only built).
