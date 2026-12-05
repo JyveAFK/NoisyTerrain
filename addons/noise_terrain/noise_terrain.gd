@@ -12,6 +12,11 @@ extends Node3D
 signal origin_shifted(offset: Vector3)
 ## Sent as cells finish building: done and total for the current batch.
 signal progress(done: int, total: int)
+## Sent as each start-up stage begins (1 to 3 of 3), with a short name for a loading screen:
+## preparing the terrain (noise, curves, the settings' own set-up), preparing the trees
+## (materials, tree models and their bakes), then building the world (streaming cells).
+## A frame is drawn after each, so a loading screen can show it before the work starts.
+signal stage_started(step: int, total: int, title: String)
 
 @export var settings: NoiseTerrainSettings
 ## The node the terrain follows. Leave empty to follow the current camera.
@@ -181,6 +186,10 @@ var _tree_fade := {} # Distances shared with the tree shaders; see _setup_tree_f
 var _lod_altitude := 0.0
 var _clock := 0.0 # Seconds, shared with the tree shaders for fade-ins.
 var _closing := false
+## The start-up stage under way (1 to 3, as in stage_started; 0 before it starts) and its
+## name, for a loading screen that connects after it was sent.
+var start_stage := 0
+var start_stage_title := ""
 
 
 func _ready() -> void:
@@ -199,8 +208,10 @@ func _ready() -> void:
 		"light" if light else "full",
 		"worker threads" if use_threads else "main thread, %.0f ms per frame" % main_thread_budget_ms])
 	print("[NoiseTerrain] stage 1/3: preparing noise, curves and override cells")
+	await _begin_stage(1, "Preparing the terrain")
 	await settings.prepare()
 	print("[NoiseTerrain] stage 2/3: materials and tree meshes")
+	await _begin_stage(2, "Preparing the trees")
 	_make_materials()
 	_indices = _make_indices(cell_resolution)
 	var source := tree_mesh if tree_mesh != null else ImpostorTestTrees.preset(int(tree_preset))
@@ -213,7 +224,20 @@ func _ready() -> void:
 		_make_water()
 	print("[NoiseTerrain] stage 3/3: streaming cells (smallest cell %.0f m, view %.1f km)" % [
 		settings.cell_size / float(1 << max_lod), view_cells * settings.cell_size / 1000.0])
+	await _begin_stage(3, "Building the world")
 	_started = true
+
+
+## Tells a loading screen which stage is next, then waits a frame so it is drawn before the
+## (blocking) work of that stage starts.
+func _begin_stage(step: int, title: String) -> void:
+	start_stage = step
+	start_stage_title = title
+	stage_started.emit(step, 3, title)
+	if is_inside_tree() and not Engine.is_editor_hint():
+		# Two, so a whole frame (with its drawing) comes between, wherever this started.
+		await get_tree().process_frame
+		await get_tree().process_frame
 
 
 func _exit_tree() -> void:
