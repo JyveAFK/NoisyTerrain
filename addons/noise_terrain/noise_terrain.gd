@@ -110,8 +110,10 @@ signal stage_started(step: int, total: int, title: String)
 ## many levels finer. 1 = twice as far before trees thin (about 4x the trees in mid-range
 ## cells, more building work); 0 = thin as soon as the cells allow. The LIGHT profile uses 0.
 @export_range(0, 2) var tree_detail_boost: int = 1
-## Ground colour under trees, also the colour trees start from as they fade in.
-@export var forest_floor_color: Color = Color(0.18, 0.34, 0.11)
+## Ground colour under trees, also the colour trees start from as they fade in. Left fully
+## transparent (the default) it is read from the tree in use: darker green under green trees,
+## brown under bare ones. Set a solid colour to choose your own.
+@export var forest_floor_color: Color = Color(0.0, 0.0, 0.0, 0.0)
 ## How much distant trees grow to make up for being fewer (0 = all the same size).
 @export_range(0.0, 1.0) var tree_grow_rate: float = 0.25
 
@@ -176,6 +178,8 @@ var _batch_start: int = 0
 var _batch_logged: int = -1
 var _tree_model: Mesh
 var _tree_card: Mesh
+var _tree_quick_skip: bool = true # Skip dry tree squares by their centre (not with your own tree_moisture()).
+var _tree_ground: Dictionary = {} # Ground colours read from the tree (ImpostorTestTrees.ground_colours()).
 var _tree_card_material: ShaderMaterial
 var _tree_impostor: TreeImpostor
 var _tree_materials: Array[ShaderMaterial] = [] # Card and every model surface: all get the fade values.
@@ -216,6 +220,7 @@ func _ready() -> void:
 	_indices = _make_indices(cell_resolution)
 	var source: Mesh = tree_mesh if tree_mesh != null else ImpostorTestTrees.preset(int(tree_preset))
 	_tree_model = _prepare_tree_model(source)
+	_tree_ground = ImpostorTestTrees.ground_colours(source)
 	_tree_card = _make_tree_card()
 	await _bake_tree_card(source)
 	await _bake_tree_impostor(source)
@@ -1022,7 +1027,8 @@ func _build(key: Vector3i) -> void:
 				var gz: int = key.z * t + tj
 				# Quick skip: moisture barely changes across one square, so a square well
 				# below the forest threshold at its centre has no trees anywhere in it.
-				if s.moisture((float(gx) + 0.5) * square, (float(gz) + 0.5) * square) < 0.43:
+				# (Your own tree_moisture() may change sharply, for hedgerows say: no skip.)
+				if _tree_quick_skip and s.tree_moisture((float(gx) + 0.5) * square, (float(gz) + 0.5) * square) < 0.43:
 					continue
 				var fx: int = gx
 				var fz: int = gz
@@ -1195,10 +1201,21 @@ func _make_materials() -> void:
 	_push_origin()
 
 
+## True when a land recipe's script has its own tree_moisture() (a script's method list holds
+## the base class's version too, so an overridden method is in it twice).
+static func _has_own_tree_moisture(recipe: Resource) -> bool:
+	var found: int = 0
+	for method: Dictionary in recipe.get_script().get_script_method_list():
+		if method.name == "tree_moisture":
+			found += 1
+	return found > 1
+
+
 ## Works out the distances the tree shaders fade over, from the cell sizes, so each change
 ## happens before the cell holding those trees can swap. A cell of size S only ever shows
 ## things at least S x lod_distance away, which gives safe limits.
 func _setup_tree_fades() -> void:
+	_tree_quick_skip = not _has_own_tree_moisture(settings)
 	var smallest: float = settings.cell_size / float(1 << max_lod)
 	_tree_top_lod = 0
 	while _tree_top_lod < max_lod and settings.cell_size / float(1 << _tree_top_lod) > tree_max_cell_size:
@@ -1227,14 +1244,20 @@ func _setup_tree_fades() -> void:
 	elif tree_draw == TreeDraw.CARDS_ONLY:
 		_tree_fade.model_start = -2.0
 		_tree_fade.model_end = -1.0
+	var floor_colour: Color = forest_floor_color
+	if floor_colour.a <= 0.0:
+		floor_colour = _tree_ground.get("floor", Color(0.18, 0.23, 0.11))
 	for m: ShaderMaterial in _fade_materials():
-		m.set_shader_parameter("forest_floor_color", forest_floor_color)
+		m.set_shader_parameter("forest_floor_color", floor_colour)
 		m.set_shader_parameter("density_distance", _tree_fade.density)
 		m.set_shader_parameter("model_fade_start", _tree_fade.model_start)
 		m.set_shader_parameter("model_fade_end", _tree_fade.model_end)
 		m.set_shader_parameter("far_fade_start", _tree_fade.far_start)
 		m.set_shader_parameter("far_fade_end", _tree_fade.far_end)
 		m.set_shader_parameter("grow_rate", tree_grow_rate)
+	# Far forest painted on the ground matches the trees too, unless the material has its own colour.
+	if _tree_ground.has("canopy") and terrain_material.get_shader_parameter("forest_color") == null:
+		terrain_material.set_shader_parameter("forest_color", _tree_ground.canopy)
 	print("[NoiseTerrain] tree fades: all trees within %.0f m, models to cards %.0f-%.0f m, gone by %.0f m (detail boost %d)" % [
 		_tree_fade.density, _tree_fade.model_start, _tree_fade.model_end, _tree_fade.far_end, tree_detail_boost])
 
