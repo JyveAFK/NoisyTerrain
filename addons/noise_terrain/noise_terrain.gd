@@ -111,7 +111,7 @@ signal stage_started(step: int, total: int, title: String)
 ## cells, more building work); 0 = thin as soon as the cells allow. The LIGHT profile uses 0.
 @export_range(0, 2) var tree_detail_boost: int = 1
 ## Ground colour under trees, also the colour trees start from as they fade in.
-@export var forest_floor_color: Color = Color(0.14, 0.18, 0.08)
+@export var forest_floor_color: Color = Color(0.18, 0.34, 0.11)
 ## How much distant trees grow to make up for being fewer (0 = all the same size).
 @export_range(0.0, 1.0) var tree_grow_rate: float = 0.25
 
