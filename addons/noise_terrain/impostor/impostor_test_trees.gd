@@ -206,3 +206,89 @@ static func _merge(node: Node, parent: Transform3D, into: ArrayMesh) -> void:
 			into.surface_set_material(into.get_surface_count() - 1, mi.get_active_material(s))
 	for child in node.get_children():
 		_merge(child, xform, into)
+
+
+## The colours the ground takes from a tree: "floor" under the trees and "canopy" where distant
+## forest is painted on the ground. Green trees give a darker green floor, bare or brown trees
+## brown soil with a little of the tree's own colour, and half-green trees something in between.
+## Empty if the tree's colours can't be read (see average_colour()).
+static func ground_colours(mesh: Mesh) -> Dictionary:
+	var tree := average_colour(mesh)
+	if tree.a <= 0.0:
+		return {}
+	# How green the tree is: 0 for bare wood and autumn leaves, 1 for full green.
+	var green := smoothstep(0.0, 0.25, (tree.g - tree.r) / maxf(tree.g, 0.001))
+	var soil := Color(0.11, 0.068, 0.034).lerp(tree, 0.25) # (Linear, like tree.)
+	var floor_colour := soil.lerp(tree * 0.2, green)
+	var canopy := tree * lerpf(0.4, 0.15, green) # Bare trees hide less of the ground.
+	floor_colour.a = 1.0
+	canopy.a = 1.0
+	return {"floor": floor_colour.linear_to_srgb(), "canopy": canopy.linear_to_srgb()}
+
+
+## A tree's average colour (linear), weighted by surface area, as the tree shader draws it:
+## material colour x texture x vertex colour. Alpha is 0 if it can't be read: no triangles, or
+## a surface with your own tree shader, whose colours can't be known from here.
+static func average_colour(mesh: Mesh) -> Color:
+	var sum := Vector3.ZERO
+	var total := 0.0
+	for s in mesh.get_surface_count():
+		var material := mesh.surface_get_material(s)
+		if material == null and mesh is PrimitiveMesh:
+			material = (mesh as PrimitiveMesh).material
+		if material is ShaderMaterial and material.shader != null and material.shader.code.contains("tree_fade.gdshaderinc"):
+			return Color(0.0, 0.0, 0.0, 0.0)
+		var base := Color.WHITE
+		var image: Image = null
+		var use_vertex_colour := true
+		var uv_scale := Vector2.ONE
+		var uv_offset := Vector2.ZERO
+		if material is BaseMaterial3D:
+			var b := material as BaseMaterial3D
+			base = b.albedo_color.srgb_to_linear()
+			use_vertex_colour = b.vertex_color_use_as_albedo
+			uv_scale = Vector2(b.uv1_scale.x, b.uv1_scale.y)
+			uv_offset = Vector2(b.uv1_offset.x, b.uv1_offset.y)
+			if b.albedo_texture != null:
+				image = b.albedo_texture.get_image()
+				if image != null and image.is_compressed() and image.decompress() != OK:
+					image = null
+		var arrays := mesh.surface_get_arrays(s)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var index := PackedInt32Array()
+		if arrays[Mesh.ARRAY_INDEX] != null:
+			index = arrays[Mesh.ARRAY_INDEX]
+		var colours := PackedColorArray()
+		if use_vertex_colour and arrays[Mesh.ARRAY_COLOR] != null:
+			colours = arrays[Mesh.ARRAY_COLOR]
+		var uvs := PackedVector2Array()
+		if image != null and not image.is_empty() and arrays[Mesh.ARRAY_TEX_UV] != null:
+			uvs = arrays[Mesh.ARRAY_TEX_UV]
+		var count := (index.size() if not index.is_empty() else verts.size()) / 3
+		var step := maxi(1, count / 4000) # A few thousand triangles are plenty.
+		for t in range(0, count, step):
+			var i := [t * 3, t * 3 + 1, t * 3 + 2]
+			if not index.is_empty():
+				i = [index[i[0]], index[i[1]], index[i[2]]]
+			var area := (verts[i[1]] - verts[i[0]]).cross(verts[i[2]] - verts[i[0]]).length() * step
+			var c := base
+			if not colours.is_empty():
+				c *= (colours[i[0]] + colours[i[1]] + colours[i[2]]) / 3.0
+			if uvs.is_empty():
+				sum += Vector3(c.r, c.g, c.b) * area
+				total += area
+				continue
+			# Four spots on the triangle, so leaf cards count their leaves and not the gaps.
+			for w: Vector3 in [Vector3(1, 1, 1) / 3.0, Vector3(0.6, 0.2, 0.2), Vector3(0.2, 0.6, 0.2), Vector3(0.2, 0.2, 0.6)]:
+				var uv := (uvs[i[0]] * w.x + uvs[i[1]] * w.y + uvs[i[2]] * w.z) * uv_scale + uv_offset
+				var texel := image.get_pixel(
+						mini(int(fposmod(uv.x, 1.0) * image.get_width()), image.get_width() - 1),
+						mini(int(fposmod(uv.y, 1.0) * image.get_height()), image.get_height() - 1))
+				var weight := area * 0.25 * texel.a
+				texel = texel.srgb_to_linear()
+				sum += Vector3(c.r * texel.r, c.g * texel.g, c.b * texel.b) * weight
+				total += weight
+	if total <= 0.0:
+		return Color(0.0, 0.0, 0.0, 0.0)
+	sum /= total
+	return Color(sum.x, sum.y, sum.z, 1.0)

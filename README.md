@@ -4,7 +4,7 @@ Endless noise terrain for Godot 4 with lakes, trees and a fast cloud ceiling.
 Open the project and run `demo/demo.tscn`. Right mouse (or Tab) to look, WASD to fly,
 Q/E down/up, Shift for speed, mouse wheel to change speed.
 
-Built and tested in Godot 4.5.1 (Forward+). Everything is GDScript and shaders.
+Made for Godot 4.8 (Forward+). Everything is GDScript and shaders.
 
 ## The pieces
 
@@ -32,7 +32,8 @@ Hooks for a subclass of `NoiseTerrainSettings` (a game's own world shape), besid
 
 - **`tree_moisture(x, z)`**: the moisture trees are placed with (same as `moisture()` unless
   overridden). Lets trees grow where the ground colour should not say forest, such as
-  hedgerows a custom terrain shader draws itself.
+  hedgerows a custom terrain shader draws itself. Overriding it makes cells slower to build
+  (about 3 to 5 ms each), because dry squares can no longer be skipped early.
 - **`ground_extra(x, z)`**: a spare 0 to 1 value stored per terrain vertex in `COLOR.b` (0 by
   default) for a custom terrain shader to read.
 
@@ -124,7 +125,7 @@ detail centre, ahead of the cell changes:
 **The ground under the forest.** The terrain shader tints the ground wherever the forest data
 puts trees, using the same weighting the trees are placed with: a darker forest floor at every
 distance (`forest_floor_color` on `NoiseTerrain`, `forest_floor_strength` on the terrain
-material), turning to canopy green (`forest_color`) as the trees thin out with distance. Far
+material), turning to canopy colour (`forest_color`) as the trees thin out with distance. Far
 forest is mostly painted on the ground, and trees fading in appear on matching ground.
 
 Settings on `NoiseTerrain`:
@@ -134,7 +135,11 @@ Settings on `NoiseTerrain`:
   so thinning happens twice as far out. About 4x the trees in mid-range cells; 0 is cheaper.
   The LIGHT profile uses 0.
 - `tree_grow_rate` (default 0.25): how much distant trees grow to make up for being fewer.
-- `forest_floor_color`: ground under trees, and the colour fading trees start from.
+- `forest_floor_color`: ground under trees, and the colour fading trees start from. Left fully
+  transparent (the default), it is read from the tree in use, your own `tree_mesh` included:
+  darker green under green trees, brown soil under bare or brown ones. The distant canopy colour
+  follows too, unless your terrain material sets `forest_color`. A tree with its own fading
+  shader can't be read and gets a plain dark green. Set a solid colour to choose your own.
 
 The console prints the fade distances at start-up. They are worked out from `cell_size`,
 `max_lod`, `lod_distance` and `tree_detail_boost`, so they stay in step if you change those.
@@ -229,6 +234,7 @@ To try it on desktop: `godot --rendering-method gl_compatibility --path .`
 - `tools/tree_pop_test.gd` flies low over forest and counts trees that pop (appear, vanish or
   swap model/card in one frame). Add `--fixed-fps 60` before `-s` for a 1/60 s game clock.
 - `tools/tree_subset_test.gd` checks coarse cells hold exactly a subset of the finer cells' trees.
+- `tools/tree_ground_test.gd` checks hedgerows from `tree_moisture()` and the ground colours read from trees.
 - `tools/tree_coverage.gd` measures tree coverage by distance, to compare density settings.
 - `tools/cache_test.gd`: round trip reuse, keep distance and memory limit (`-- --cache-mb=10`),
   hover flicker at a split boundary, floating origin with kept cells.

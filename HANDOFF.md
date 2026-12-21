@@ -1,4 +1,4 @@
-# NoiseTerrain: handoff notes (updated 11 Nov 2026, tree fades)
+# NoiseTerrain: handoff notes (updated 21 Dec 2026)
 
 For whoever continues this project (person or AI). Read with `README.md`, which explains how
 to use the nodes. This file covers the goal, how the code works, what has been checked, and
@@ -138,7 +138,6 @@ Not checked: a real browser build; performance on web or low-end hardware.
 - Water is one level, so lakes only form on low ground.
 - Some lake banks are very steep where a lake cuts into a dune or hill (smooth, not jagged).
 - Compatibility lights the scene brighter and more saturated; pale sand can blow out. Cause not pinned down.
-- Tree cards are a drawn silhouette, not an impostor of the model; models and cards differ a little in colour.
 - Clouds are a ceiling only: no flying through them.
 - No collision (`get_height(x, z)` is available).
 
@@ -148,9 +147,8 @@ Not checked: a real browser build; performance on web or low-end hardware.
 2. Blend between detail levels.
 3. Collision near the player.
 4. Lakes at altitude; rivers.
-5. Proper tree impostors and the owner's own tree models.
-6. Use the owner's PaintedClouds system over this terrain (turn `clouds_enabled` off).
-7. Browser test and tuning of the LIGHT profile.
+5. Use the owner's PaintedClouds system over this terrain (turn `clouds_enabled` off).
+6. Browser test and tuning of the LIGHT profile.
 
 ## Commands
 
@@ -247,5 +245,24 @@ match bands at 32 to 64 px and beat them below that, where thin bands waste 2x2 
 at 16 px: triangles 33%, bands 43%; conifer 45% and 55%). A later step could switch layout by
 distance.
 
-Not done: normal or depth atlases (lighting uses a fake normal like the old card), per-distance
+A normal atlas was added later (`impostor_normal_map`, on by default). Not done: a depth atlas, per-distance
 layout switching, saving a baked impostor to disk, real GPU timings on the owner's machine.
+
+## Ground colours from the trees, and hedgerows (21 Dec 2026)
+
+- **Ground colours**: `ImpostorTestTrees.ground_colours(mesh)` averages the tree's surface colours
+  (material x texture x vertex colour, by area, in linear light) and turns them into a floor and
+  a canopy colour. How green the tree is (green against red) picks between brown soil and a dark
+  green. `NoiseTerrain` keeps them in `_tree_ground` and `_setup_tree_fades()` sends them to
+  the shaders. `forest_floor_color` now defaults to transparent = "read from the tree"; a solid
+  colour saved in a scene still wins. There is one tree type per terrain, so one floor colour.
+- **Hedgerows**: the quick skip of dry tree squares tested `moisture()`, so trees placed by an
+  overridden `tree_moisture()` on dry ground never appeared. It now uses `tree_moisture()`, and is
+  off when that is overridden (`_has_own_tree_moisture()`), because testing only a square's centre
+  still lost a third of the trees in hedges 6 m wide.
+- **Godot 4.8**: project moved from 4.5 and a `.gitignore` added.
+
+Checked on Godot 4.8: every headless test in `tools/`, and renders in Forward+ (software Vulkan) with
+broadleaf, conifer and bare trees. Not checked: a real GPU. `tree_coverage.gd` logs errors at start
+because it reads a height before the settings are ready (older than this change; its results
+still print).

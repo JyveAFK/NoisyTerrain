@@ -26,7 +26,7 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 **`impostor/`** (distant trees)
 
 - `impostor_test_trees.gd` (`ImpostorTestTrees`): palm, broadleaf and tall pine, and loading your
-  own tree. The terrain uses it too, not only the lab. The conifer is in `noise_terrain.gd`.
+  own tree. It also reads a tree's colours for the ground (`ground_colours()`). The terrain uses it too, not only the lab. The conifer is in `noise_terrain.gd`.
 - `tree_impostor_baker.gd` renders a tree from many views and fits the cards; it uses the
   `impostor_normal_bake*` shaders for the normal map.
 - `tree_impostor.gd` is the baked result: it makes the card mesh and fills in the material.
@@ -60,9 +60,10 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 | `view_priority_test.gd` | Cells ahead are built first |
 | `seam_test.gd` | Cracks between detail levels |
 | `tree_pop_test.gd`, `tree_subset_test.gd`, `tree_coverage.gd` | Popping, same trees at every level, density |
+| `tree_ground_test.gd` | Hedgerows from `tree_moisture()`, ground colours read from trees |
 | `impostor_bench.gd`, `impostor_lab_shots.gd`, `screenshot.gd` | Shading cost, lab shots, demo shots (need a display) |
 
-Only `view_priority_test.gd` fails with an exit code; for the rest, read the printed result.
+Only `view_priority_test.gd` and `tree_ground_test.gd` fail with an exit code; for the rest, read the printed result.
 
 ## Using it in another project
 
@@ -84,6 +85,7 @@ there too.
 - **Cracks between cells:** `_build()`, `_update_edge_drops()` and `terrain.gdshader`, then `seam_test.gd`.
 - **Tree placement:** `_build()`. **Tree fades:** `_setup_tree_fades()` and `tree_fade.gdshaderinc`, then
   the tree tests.
+- **Ground colour under trees:** `ground_colours()` in `impostor_test_trees.gd`.
 - **Ground or water look:** `terrain.gdshader`, `water.gdshader`, `_make_materials()`.
 - **Clouds:** `noise_terrain_sky.gd` and `clouds.gdshaderinc`.
 - **Loading screens:** `stage_started` and `is_ready_around()` in `noise_terrain.gd`.
