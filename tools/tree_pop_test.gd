@@ -9,10 +9,10 @@ extends SceneTree
 ## Add --fixed-fps 60 before -s so every frame is exactly 1/60 s of game time (time-based
 ## fade-ins are then judged per real frame; cells get more build time than in real play).
 
-const RANGE := 1500.0 # Only trees this close to the target are checked.
-const JUMP := 0.25
+const RANGE: float = 1500.0 # Only trees this close to the target are checked.
+const JUMP: float = 0.25
 
-var _cache := {} # MultiMeshInstance3D id -> parsed trees
+var _cache: Dictionary = {} # MultiMeshInstance3D id -> parsed trees
 
 
 func _init() -> void:
@@ -20,24 +20,24 @@ func _init() -> void:
 
 
 func _run() -> void:
-	var frames := 600
-	var speed := 2.0 # Metres per frame (120 m/s at 60 fps).
-	var jobs := 0
-	for a in OS.get_cmdline_user_args():
+	var frames: int = 600
+	var speed: float = 2.0 # Metres per frame (120 m/s at 60 fps).
+	var jobs: int = 0
+	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--frames="):
 			frames = int(a.trim_prefix("--frames="))
 		if a.begins_with("--speed="):
 			speed = float(a.trim_prefix("--speed="))
 		if a.begins_with("--jobs="):
 			jobs = int(a.trim_prefix("--jobs="))
-	var terrain := NoiseTerrain.new()
+	var terrain: NoiseTerrain = NoiseTerrain.new()
 	terrain.settings = load("res://demo/terrain_settings.tres")
 	terrain.max_jobs = jobs
 	if OS.get_cmdline_user_args().has("--lag"):
 		# Deterministic build lag: no threads, about one cell built per frame.
 		terrain.use_threads = false
 		terrain.main_thread_budget_ms = 1.0
-	var target := Node3D.new()
+	var target: Node3D = Node3D.new()
 	target.position = Vector3(600.0, 140.0, 1500.0)
 	terrain.target = target
 	root.add_child(target)
@@ -45,47 +45,47 @@ func _run() -> void:
 	await process_frame
 	while terrain.is_loading():
 		await process_frame
-	for i in 90: # Let start-up fade-ins finish.
+	for i: int in 90: # Let start-up fade-ins finish.
 		await process_frame
-	var fading := terrain.has_method("tree_weights")
+	var fading: bool = terrain.has_method("tree_weights")
 	print("tree fades: ", "yes" if fading else "no (old version)")
 
-	var previous := {}
-	var centre_now := Vector2.ZERO
-	var centre_before := Vector2.ZERO
-	var pops := 0
-	var pop_frames := 0
-	var peak := 0
-	var checked := 0
-	var appear := 0
-	var vanish := 0
-	var swap := 0
-	var out_and_back := OS.get_cmdline_user_args().has("--back")
-	for f in frames:
+	var previous: Dictionary = {}
+	var centre_now: Vector2 = Vector2.ZERO
+	var centre_before: Vector2 = Vector2.ZERO
+	var pops: int = 0
+	var pop_frames: int = 0
+	var peak: int = 0
+	var checked: int = 0
+	var appear: int = 0
+	var vanish: int = 0
+	var swap: int = 0
+	var out_and_back: bool = OS.get_cmdline_user_args().has("--back")
+	for f: int in frames:
 		if f == frames / 2:
 			print("halfway: %d cells waiting, %d built so far" % [terrain.get_pending_count(), terrain.get_build_count() if terrain.has_method("get_build_count") else -1])
-		var direction := -1.0 if out_and_back and f >= frames / 2 else 1.0
+		var direction: float = -1.0 if out_and_back and f >= frames / 2 else 1.0
 		target.position += Vector3(speed * 0.3, 0.0, -speed) * direction
 		target.position.y = terrain.get_height(target.position.x, target.position.z) + 140.0
 		await create_timer(0.0166).timeout
-		var now := _visible_trees(terrain, target, fading)
-		var w := terrain.to_world(target.position)
+		var now: Dictionary = _visible_trees(terrain, target, fading)
+		var w: Vector3 = terrain.to_world(target.position)
 		centre_now = Vector2(w.x, w.z)
-		var frame_pops := 0
+		var frame_pops: int = 0
 		if f > 0:
-			var keys := {}
-			for k in now:
+			var keys: Dictionary = {}
+			for k: Vector3i in now:
 				keys[k] = true
-			for k in previous:
+			for k: Vector3i in previous:
 				keys[k] = true
-			for k in keys:
+			for k: Vector3i in keys:
 				var a: Vector2 = previous.get(k, Vector2.ZERO)
 				var b: Vector2 = now.get(k, Vector2.ZERO)
 				# Only judge trees well inside the range on both frames, so crossing its edge is not a pop.
-				var p := Vector2(k.x, k.y)
+				var p: Vector2 = Vector2(k.x, k.y)
 				if p.distance_to(centre_before) > RANGE - 50.0 or p.distance_to(centre_now) > RANGE - 50.0:
 					continue
-				var jump := maxf(absf(b.x - a.x), absf(b.y - a.y))
+				var jump: float = maxf(absf(b.x - a.x), absf(b.y - a.y))
 				if jump > JUMP:
 					frame_pops += 1
 					if a.x + a.y < 0.01:
@@ -113,34 +113,34 @@ func _run() -> void:
 ## Trees within RANGE of the target -> Vector2(model visibility, card visibility), keyed by
 ## world position to the nearest metre, so the same tree in two cells counts as one.
 func _visible_trees(terrain: NoiseTerrain, target: Node3D, fading: bool) -> Dictionary:
-	var out := {}
-	var centre := terrain.to_world(target.position)
-	var altitude := 0.0
+	var out: Dictionary = {}
+	var centre: Vector3 = terrain.to_world(target.position)
+	var altitude: float = 0.0
 	if fading:
 		altitude = terrain.get_lod_altitude()
-	for cell in terrain.get_children():
+	for cell: Node in terrain.get_children():
 		if not (cell is MeshInstance3D) or not cell.visible or cell.is_queued_for_deletion():
 			continue
-		var cell_world := terrain.to_world(cell.position)
-		for child in cell.get_children():
+		var cell_world: Vector3 = terrain.to_world(cell.position)
+		for child: Node in cell.get_children():
 			if not (child is MultiMeshInstance3D):
 				continue
 			var trees: Array = _parse(child)
-			var fresh_rank := 2.0
-			var fresh_age := 1.0
+			var fresh_rank: float = 2.0
+			var fresh_age: float = 1.0
 			if fading:
 				fresh_rank = float(child.get_instance_shader_parameter("fresh_rank")) if child.get_instance_shader_parameter("fresh_rank") != null else 2.0
-				var born = child.get_instance_shader_parameter("fresh_time")
+				var born: Variant = child.get_instance_shader_parameter("fresh_time")
 				fresh_age = clampf((terrain.get_tree_clock() - float(born)) / 0.35, 0.0, 1.0) if born != null else 1.0
 			var is_model: bool = child.material_override == null # Cards (flat or impostor) carry the card material.
-			for t in trees:
+			for t: Array in trees:
 				var wx: float = cell_world.x + t[0]
 				var wz: float = cell_world.z + t[1]
-				var dx := wx - centre.x
-				var dz := wz - centre.z
+				var dx: float = wx - centre.x
+				var dz: float = wz - centre.z
 				if dx * dx + dz * dz > RANGE * RANGE:
 					continue
-				var key := Vector3i(roundi(wx), roundi(wz), 0)
+				var key: Vector3i = Vector3i(roundi(wx), roundi(wz), 0)
 				var w: Vector2 = out.get(key, Vector2.ZERO)
 				if fading:
 					var weights: Vector2 = terrain.tree_weights(sqrt(dx * dx + dz * dz + altitude * altitude), t[2])
@@ -157,21 +157,21 @@ func _visible_trees(terrain: NoiseTerrain, target: Node3D, fading: bool) -> Dict
 
 
 static func _drawn(visibility: float) -> float:
-	var size := lerpf(0.7, 1.0, visibility)
+	var size: float = lerpf(0.7, 1.0, visibility)
 	return smoothstep(0.0, 0.6, visibility) * size * size
 
 
 func _parse(instance: MultiMeshInstance3D) -> Array:
-	var id := instance.get_instance_id()
+	var id: int = instance.get_instance_id()
 	if _cache.has(id):
 		return _cache[id]
-	var mm := instance.multimesh
-	var stride := 12 + (4 if mm.use_colors else 0) + (4 if mm.use_custom_data else 0)
-	var buffer := mm.buffer
-	var trees := []
-	for i in mm.instance_count:
-		var b := i * stride
-		var rank := buffer[b + stride - 4] if mm.use_custom_data else 0.0
+	var mm: MultiMesh = instance.multimesh
+	var stride: int = 12 + (4 if mm.use_colors else 0) + (4 if mm.use_custom_data else 0)
+	var buffer: PackedFloat32Array = mm.buffer
+	var trees: Array = []
+	for i: int in mm.instance_count:
+		var b: int = i * stride
+		var rank: float = buffer[b + stride - 4] if mm.use_custom_data else 0.0
 		trees.append([buffer[b + 3], buffer[b + 11], rank])
 	_cache[id] = trees
 	return trees

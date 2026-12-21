@@ -7,7 +7,7 @@ extends Camera3D
 @export var terrain: NoiseTerrain
 @export var min_clearance: float = 3.0
 
-var _looking := false
+var _looking: bool = false
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -39,15 +39,15 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	var move := Vector3.ZERO
+	var move: Vector3 = Vector3.ZERO
 	if Input.is_key_pressed(KEY_W): move.z -= 1.0
 	if Input.is_key_pressed(KEY_S): move.z += 1.0
 	if Input.is_key_pressed(KEY_A): move.x -= 1.0
 	if Input.is_key_pressed(KEY_D): move.x += 1.0
 	if Input.is_key_pressed(KEY_E): move.y += 1.0
 	if Input.is_key_pressed(KEY_Q): move.y -= 1.0
-	var rate := speed * (boost if Input.is_key_pressed(KEY_SHIFT) else 1.0)
+	var rate: float = speed * (boost if Input.is_key_pressed(KEY_SHIFT) else 1.0)
 	global_position += global_transform.basis * move.normalized() * rate * delta
 	if terrain != null and not terrain.is_loading() or terrain != null and terrain.get_cell_count() > 0:
-		var ground := maxf(terrain.get_height(global_position.x, global_position.z), terrain.settings.sea_level)
+		var ground: float = maxf(terrain.get_height(global_position.x, global_position.z), terrain.settings.sea_level)
 		global_position.y = maxf(global_position.y, ground + min_clearance)

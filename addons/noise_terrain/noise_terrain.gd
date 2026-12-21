@@ -146,56 +146,56 @@ enum ImpostorLayout { OFF, FULL_QUAD, TIGHT_QUAD, BANDS, TRIANGLES }
 enum TreePreset { CONIFER, PALM, BROADLEAF, TALL_PINE }
 enum TreeDraw { MODELS_THEN_CARDS, MODELS_ONLY, CARDS_ONLY }
 
-const _SHADERS := "res://addons/noise_terrain/shaders/"
-const _MAX_EDGE_DROP := 4 # Edges are stitched to neighbours up to this many levels coarser.
+const _SHADERS: String = "res://addons/noise_terrain/shaders/"
+const _MAX_EDGE_DROP: int = 4 # Edges are stitched to neighbours up to this many levels coarser.
 
-var _nodes := {} # Vector3i(lod, x, z) -> MeshInstance3D, built and in the scene
-var _desired := {} # Vector3i -> distance, the cells we want on screen
-var _base := {} # Every big cell in range. These are always built and kept as a safety net.
-var _stand_ins := {} # Vector3i -> distance: middle-sized cells covering a first build (stand_in_levels).
-var _stand_in_roots := {} # The big cells those are in.
-var _active := {} # Big cells currently shown as a stand-in because finer cells are late.
-var _cache := {} # Vector3i -> MeshInstance3D: built cells no longer wanted, kept hidden for reuse.
-var _cache_bytes := 0
-var _was_split := {} # Cells split on the last selection (for the merge margin).
-var _build_count := 0
-var _select_at := Vector3.ZERO # World x, z and altitude term of the last selection.
+var _nodes: Dictionary = {} # Vector3i(lod, x, z) -> MeshInstance3D, built and in the scene
+var _desired: Dictionary = {} # Vector3i -> distance, the cells we want on screen
+var _base: Dictionary = {} # Every big cell in range. These are always built and kept as a safety net.
+var _stand_ins: Dictionary = {} # Vector3i -> distance: middle-sized cells covering a first build (stand_in_levels).
+var _stand_in_roots: Dictionary = {} # The big cells those are in.
+var _active: Dictionary = {} # Big cells currently shown as a stand-in because finer cells are late.
+var _cache: Dictionary = {} # Vector3i -> MeshInstance3D: built cells no longer wanted, kept hidden for reuse.
+var _cache_bytes: int = 0
+var _was_split: Dictionary = {} # Cells split on the last selection (for the merge margin).
+var _build_count: int = 0
+var _select_at: Vector3 = Vector3.ZERO # World x, z and altitude term of the last selection.
 var _queue: Array[Vector3i] = []
-var _view_at := [Vector3.ZERO, Vector3.ZERO] # Camera position and direction at the last sort.
-var _running := {}
+var _view_at: Array = [Vector3.ZERO, Vector3.ZERO] # Camera position and direction at the last sort.
+var _running: Dictionary = {}
 var _results: Array = []
-var _mutex := Mutex.new()
-var _indices := PackedInt32Array()
-var _origin_x := 0.0
-var _origin_z := 0.0
-var _last_select := Vector3(INF, INF, INF)
-var _started := false
-var _batch_total := 0
-var _batch_done := 0
-var _batch_start := 0
-var _batch_logged := -1
+var _mutex: Mutex = Mutex.new()
+var _indices: PackedInt32Array = PackedInt32Array()
+var _origin_x: float = 0.0
+var _origin_z: float = 0.0
+var _last_select: Vector3 = Vector3(INF, INF, INF)
+var _started: bool = false
+var _batch_total: int = 0
+var _batch_done: int = 0
+var _batch_start: int = 0
+var _batch_logged: int = -1
 var _tree_model: Mesh
 var _tree_card: Mesh
 var _tree_card_material: ShaderMaterial
 var _tree_impostor: TreeImpostor
 var _tree_materials: Array[ShaderMaterial] = [] # Card and every model surface: all get the fade values.
 var _water_node: MeshInstance3D
-var _tree_top_lod := 0 # The coarsest cell level that gets trees.
-var _tree_top_level := 0 # The tree level those cells hold (_tree_top_lod + boost).
-var _tree_fade := {} # Distances shared with the tree shaders; see _setup_tree_fades().
-var _lod_altitude := 0.0
-var _clock := 0.0 # Seconds, shared with the tree shaders for fade-ins.
-var _closing := false
+var _tree_top_lod: int = 0 # The coarsest cell level that gets trees.
+var _tree_top_level: int = 0 # The tree level those cells hold (_tree_top_lod + boost).
+var _tree_fade: Dictionary = {} # Distances shared with the tree shaders; see _setup_tree_fades().
+var _lod_altitude: float = 0.0
+var _clock: float = 0.0 # Seconds, shared with the tree shaders for fade-ins.
+var _closing: bool = false
 ## The start-up stage under way (1 to 3, as in stage_started; 0 before it starts) and its
 ## name, for a loading screen that connects after it was sent.
-var start_stage := 0
-var start_stage_title := ""
+var start_stage: int = 0
+var start_stage_title: String = ""
 
 
 func _ready() -> void:
 	if settings == null:
 		settings = NoiseTerrainSettings.new()
-	var light := profile == Profile.LIGHT or (profile == Profile.AUTO and OS.has_feature("web"))
+	var light: bool = profile == Profile.LIGHT or (profile == Profile.AUTO and OS.has_feature("web"))
 	if light:
 		view_cells = mini(view_cells, light_view_cells)
 		cell_resolution = mini(cell_resolution, light_cell_resolution)
@@ -214,7 +214,7 @@ func _ready() -> void:
 	await _begin_stage(2, "Preparing the trees")
 	_make_materials()
 	_indices = _make_indices(cell_resolution)
-	var source := tree_mesh if tree_mesh != null else ImpostorTestTrees.preset(int(tree_preset))
+	var source: Mesh = tree_mesh if tree_mesh != null else ImpostorTestTrees.preset(int(tree_preset))
 	_tree_model = _prepare_tree_model(source)
 	_tree_card = _make_tree_card()
 	await _bake_tree_card(source)
@@ -243,7 +243,7 @@ func _begin_stage(step: int, title: String) -> void:
 func _exit_tree() -> void:
 	_closing = true
 	_queue.clear()
-	for key in _running:
+	for key: Vector3i in _running:
 		if _running[key] >= 0:
 			WorkerThreadPool.wait_for_task_completion(_running[key])
 	_running.clear()
@@ -284,17 +284,17 @@ func is_loading() -> bool:
 func is_ready_around(radius: float, ahead_radius: float = 0.0) -> bool:
 	if _last_select.x == INF:
 		return false
-	for key in _base:
+	for key: Vector3i in _base:
 		if not _nodes.has(key):
 			return false
 	if ahead_radius > 0.0:
 		_view_at = _view()
-	for key in _desired:
+	for key: Vector3i in _desired:
 		# Built is not enough: a big cell keeps covering its smaller cells until all of them
 		# are ready, so wait until these are actually on screen.
 		if _nodes.has(key) and _nodes[key].visible:
 			continue
-		var d := float(_desired[key])
+		var d: float = float(_desired[key])
 		if d < radius or (d < ahead_radius and _view_factor(key) < 1.0):
 			return false
 	return true
@@ -314,14 +314,14 @@ func get_lod_altitude() -> float:
 ## (without the screen-space dissolve). metric = distance from the detail centre, including
 ## the altitude term; rank = the tree's rank (INSTANCE_CUSTOM.x).
 func tree_weights(metric: float, rank: float) -> Vector2:
-	var keep := 1.0
-	var u := log(maxf(metric, 1.0) / _tree_fade.density) / log(2.0)
+	var keep: float = 1.0
+	var u: float = log(maxf(metric, 1.0) / _tree_fade.density) / log(2.0)
 	if u > 0.0:
-		var k := floorf(u)
+		var k: float = floorf(u)
 		keep = pow(2.0, -2.0 * (k + smoothstep(0.35, 1.0, u - k)))
-	var r := 0.25 + (rank - 0.25) * 0.1 if rank > 0.25 else rank # As tree_thin() in the shader.
-	var thin := (1.0 - smoothstep(maxf(r, 0.25), 1.0, r / keep)) * (1.0 - smoothstep(_tree_fade.far_start, _tree_fade.far_end, metric))
-	var share := 1.0 - smoothstep(_tree_fade.model_start, _tree_fade.model_end, metric)
+	var r: float = 0.25 + (rank - 0.25) * 0.1 if rank > 0.25 else rank # As tree_thin() in the shader.
+	var thin: float = (1.0 - smoothstep(maxf(r, 0.25), 1.0, r / keep)) * (1.0 - smoothstep(_tree_fade.far_start, _tree_fade.far_end, metric))
+	var share: float = 1.0 - smoothstep(_tree_fade.model_start, _tree_fade.model_end, metric)
 	return Vector2(thin * share, thin * (1.0 - share))
 
 
@@ -354,19 +354,19 @@ func _process(delta: float) -> void:
 	if not _started:
 		return
 	_clock += delta
-	var follow := target if target != null else get_viewport().get_camera_3d()
+	var follow: Node3D = target if target != null else get_viewport().get_camera_3d()
 	if follow == null:
 		return
-	var p := follow.global_position
+	var p: Vector3 = follow.global_position
 	if shift_distance > 0.0 and Vector2(p.x, p.z).length() > shift_distance:
 		_shift_origin(follow)
 		p = follow.global_position
 	_lod_altitude = maxf(p.y - get_height(p.x, p.z), 0.0) * 0.6
-	for m in _fade_materials():
+	for m: ShaderMaterial in _fade_materials():
 		m.set_shader_parameter("lod_center", p)
 		m.set_shader_parameter("lod_altitude", _lod_altitude)
 		m.set_shader_parameter("tree_clock", _clock)
-	var smallest := settings.cell_size / float(1 << max_lod)
+	var smallest: float = settings.cell_size / float(1 << max_lod)
 	if p.distance_to(_last_select) > smallest * 0.35:
 		_last_select = p
 		_select(p.x + _origin_x, p.y, p.z + _origin_z)
@@ -379,16 +379,16 @@ func _process(delta: float) -> void:
 
 
 func _shift_origin(follow: Node3D) -> void:
-	var s := settings.cell_size
-	var p := follow.global_position
-	var offset := Vector3(snappedf(p.x, s), 0.0, snappedf(p.z, s))
+	var s: float = settings.cell_size
+	var p: Vector3 = follow.global_position
+	var offset: Vector3 = Vector3(snappedf(p.x, s), 0.0, snappedf(p.z, s))
 	if offset == Vector3.ZERO:
 		return
 	_origin_x += offset.x
 	_origin_z += offset.z
-	for key in _nodes:
+	for key: Vector3i in _nodes:
 		_nodes[key].position -= offset
-	for key in _cache:
+	for key: Vector3i in _cache:
 		_cache[key].position -= offset
 	if move_target_on_shift:
 		follow.global_position -= offset
@@ -407,16 +407,16 @@ func _push_origin() -> void:
 # ---------------------------------------------------------------- choosing cells
 
 func _select(wx: float, wy: float, wz: float) -> void:
-	var s := settings.cell_size
-	var altitude := maxf(wy - settings.height(wx, wz), 0.0) * 0.6
+	var s: float = settings.cell_size
+	var altitude: float = maxf(wy - settings.height(wx, wz), 0.0) * 0.6
 	_desired.clear()
 	_base.clear()
-	var cx := floori(wx / s)
-	var cz := floori(wz / s)
-	var reach := (float(view_cells) + 0.5) * (float(view_cells) + 0.5)
-	var split_now := {}
-	for dz in range(-view_cells, view_cells + 1):
-		for dx in range(-view_cells, view_cells + 1):
+	var cx: int = floori(wx / s)
+	var cz: int = floori(wz / s)
+	var reach: float = (float(view_cells) + 0.5) * (float(view_cells) + 0.5)
+	var split_now: Dictionary = {}
+	for dz: int in range(-view_cells, view_cells + 1):
+		for dx: int in range(-view_cells, view_cells + 1):
 			if float(dx * dx + dz * dz) <= reach:
 				_base[Vector3i(0, cx + dx, cz + dz)] = true
 				_visit(0, cx + dx, cz + dz, wx, wz, altitude, split_now)
@@ -425,17 +425,17 @@ func _select(wx: float, wy: float, wz: float) -> void:
 	_pick_stand_ins(wx, wz, altitude)
 	_reuse_cached()
 	_queue.clear()
-	for key in _desired:
+	for key: Vector3i in _desired:
 		if not _nodes.has(key) and not _running.has(key):
 			_queue.append(key)
-	for key in _stand_ins:
+	for key: Vector3i in _stand_ins:
 		if not _nodes.has(key) and not _running.has(key):
 			_queue.append(key)
-	for key in _base:
+	for key: Vector3i in _base:
 		if not _desired.has(key) and not _nodes.has(key) and not _running.has(key):
 			_queue.append(key)
 	_sort_queue()
-	var waiting := _queue.size() + _running.size()
+	var waiting: int = _queue.size() + _running.size()
 	if waiting > 0:
 		if _batch_done >= _batch_total:
 			_batch_done = 0
@@ -449,17 +449,17 @@ func _select(wx: float, wy: float, wz: float) -> void:
 ## Stand-ins for finer cells still to come in big cells being built for the first time (no
 ## smaller cell of theirs on hand to stand in instead): their ancestor at the stand-in level.
 func _pick_stand_ins(wx: float, wz: float, altitude: float) -> void:
-	var old := _stand_ins
+	var old: Dictionary = _stand_ins
 	_stand_ins = {}
 	_stand_in_roots = {}
-	var level := _stand_in_level()
+	var level: int = _stand_in_level()
 	if level <= 0:
 		return
-	var worked := {} # Big cells that already have smaller cells (other than stand-ins) built.
-	for key in _nodes:
+	var worked: Dictionary = {} # Big cells that already have smaller cells (other than stand-ins) built.
+	for key: Vector3i in _nodes:
 		if key.x > 0 and not old.has(key):
 			worked[_root_of(key)] = true
-	for key in _desired:
+	for key: Vector3i in _desired:
 		if key.x <= level or _nodes.has(key):
 			continue
 		var k: Vector3i = key
@@ -473,26 +473,26 @@ func _pick_stand_ins(wx: float, wz: float, altitude: float) -> void:
 
 
 func _visit(lod: int, x: int, z: int, wx: float, wz: float, altitude: float, split_now: Dictionary) -> void:
-	var size := settings.cell_size / float(1 << lod)
-	var key := Vector3i(lod, x, z)
-	var distance := _cell_distance(key, wx, wz, altitude)
+	var size: float = settings.cell_size / float(1 << lod)
+	var key: Vector3i = Vector3i(lod, x, z)
+	var distance: float = _cell_distance(key, wx, wz, altitude)
 	# Split at the usual distance; once split, merge back only a little further out. (Only the
 	# merge moves: a coarse cell is never shown closer than size x lod_distance, which the tree
 	# fades rely on.)
-	var limit := size * lod_distance * (merge_margin if _was_split.has(key) else 1.0)
+	var limit: float = size * lod_distance * (merge_margin if _was_split.has(key) else 1.0)
 	if lod < max_lod and distance < limit:
 		split_now[key] = true
-		for j in 2:
-			for i in 2:
+		for j: int in 2:
+			for i: int in 2:
 				_visit(lod + 1, x * 2 + i, z * 2 + j, wx, wz, altitude, split_now)
 	else:
 		_desired[key] = distance
 
 
 func _cell_distance(key: Vector3i, wx: float, wz: float, altitude: float) -> float:
-	var size := settings.cell_size / float(1 << key.x)
-	var dx := wx - clampf(wx, float(key.y) * size, float(key.y + 1) * size)
-	var dz := wz - clampf(wz, float(key.z) * size, float(key.z + 1) * size)
+	var size: float = settings.cell_size / float(1 << key.x)
+	var dx: float = wx - clampf(wx, float(key.y) * size, float(key.y + 1) * size)
+	var dz: float = wz - clampf(wz, float(key.z) * size, float(key.z + 1) * size)
 	return sqrt(dx * dx + dz * dz + altitude * altitude)
 
 
@@ -503,8 +503,8 @@ func _cell_distance(key: Vector3i, wx: float, wz: float, altitude: float) -> flo
 func _reuse_cached() -> void:
 	if _cache.is_empty():
 		return
-	for wanted in [_desired, _base, _stand_ins]:
-		for key in wanted:
+	for wanted: Dictionary in [_desired, _base, _stand_ins]:
+		for key: Vector3i in wanted:
 			if _nodes.has(key) or not _cache.has(key):
 				continue
 			var cell: MeshInstance3D = _cache[key]
@@ -532,21 +532,21 @@ func _retire(key: Vector3i) -> void:
 func _trim_cache(wx: float, wz: float, altitude: float) -> void:
 	if _cache.is_empty():
 		return
-	var distances := {}
-	for key in _cache.keys():
-		var size := settings.cell_size / float(1 << key.x)
-		var shown_until := 2.0 * size * lod_distance * merge_margin
-		var distance := _cell_distance(key, wx, wz, altitude)
+	var distances: Dictionary = {}
+	for key: Vector3i in _cache.keys():
+		var size: float = settings.cell_size / float(1 << key.x)
+		var shown_until: float = 2.0 * size * lod_distance * merge_margin
+		var distance: float = _cell_distance(key, wx, wz, altitude)
 		if distance > shown_until * maxf(keep_distance_factor, 1.0):
 			_drop_cached(key)
 		else:
 			distances[key] = distance
-	var limit := int(cache_memory_mb * 1048576.0)
+	var limit: int = int(cache_memory_mb * 1048576.0)
 	if _cache_bytes <= limit:
 		return
-	var order := distances.keys()
+	var order: Array = distances.keys()
 	order.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return distances[a] > distances[b])
-	for key in order:
+	for key: Vector3i in order:
 		if _cache_bytes <= limit:
 			break
 		_drop_cached(key)
@@ -566,8 +566,8 @@ func _drop_cached(key: Vector3i) -> void:
 ## those behind it.
 func _sort_queue() -> void:
 	_view_at = _view()
-	var urgency := {}
-	for key in _queue:
+	var urgency: Dictionary = {}
+	for key: Vector3i in _queue:
 		urgency[key] = _urgency(key)
 	_queue.sort_custom(func(a: Vector3i, b: Vector3i) -> bool: return urgency[a] > urgency[b])
 
@@ -577,7 +577,7 @@ func _urgency(key: Vector3i) -> float:
 		return -3000000.0
 	var distance: float = _desired.get(key, _stand_ins.get(key, 0.0))
 	var widths: float = distance * float(1 << key.x) / settings.cell_size
-	var u := widths * _view_factor(key)
+	var u: float = widths * _view_factor(key)
 	if _stand_ins.has(key) or (key.x <= _stand_in_level() and _stand_in_roots.has(_root_of(key))):
 		u -= 2000000.0 # Stand-ins, and the coarse cells beside them, so their big cell can step aside.
 	return u
@@ -586,20 +586,20 @@ func _urgency(key: Vector3i) -> float:
 ## The level stand-ins are built at (0 when there are none).
 func _stand_in_level() -> int:
 	# At least level 2: a cell is only counted as covering a gap from level 2 down.
-	var level := maxi(max_lod - stand_in_levels, 2)
+	var level: int = maxi(max_lod - stand_in_levels, 2)
 	return level if stand_in_levels > 0 and level < max_lod else 0
 
 
 ## The camera's position (scene) and the way it looks, or a zero direction if there is none.
 func _view() -> Array:
-	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var camera: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
 	if camera == null:
 		return [Vector3.ZERO, Vector3.ZERO]
 	return [camera.global_position, -camera.global_transform.basis.z]
 
 
 func _view_turned() -> bool:
-	var now := _view()
+	var now: Array = _view()
 	var was: Vector3 = _view_at[1]
 	var dir: Vector3 = now[1]
 	if dir == Vector3.ZERO or was == Vector3.ZERO:
@@ -612,14 +612,14 @@ func _view_factor(key: Vector3i) -> float:
 	var dir: Vector3 = _view_at[1]
 	if dir == Vector3.ZERO or view_priority <= 1.0:
 		return 1.0
-	var size := settings.cell_size / float(1 << key.x)
-	var cx := (float(key.y) + 0.5) * size
-	var cz := (float(key.z) + 0.5) * size
-	var centre := Vector3(cx - _origin_x, settings.height(cx, cz), cz - _origin_z)
-	var to := centre - (_view_at[0] as Vector3)
+	var size: float = settings.cell_size / float(1 << key.x)
+	var cx: float = (float(key.y) + 0.5) * size
+	var cz: float = (float(key.z) + 0.5) * size
+	var centre: Vector3 = Vector3(cx - _origin_x, settings.height(cx, cz), cz - _origin_z)
+	var to: Vector3 = centre - (_view_at[0] as Vector3)
 	if to.length() < size * 0.75:
 		return 1.0 / view_priority # The camera is over this cell: it is in view whatever the angle.
-	var facing := to.normalized().dot(dir)
+	var facing: float = to.normalized().dot(dir)
 	return pow(view_priority, -clampf(facing * 1.4, -1.0, 1.0))
 
 
@@ -632,23 +632,23 @@ static func _parent(key: Vector3i) -> Vector3i:
 ## and never draws twice. If flying outruns the builders, the big cell underneath is shown
 ## as a coarse stand-in until the finer cells catch up.
 func _resolve() -> void:
-	var blocked := {} # Cells with a wanted, unfinished cell somewhere inside them.
-	for key in _desired:
+	var blocked: Dictionary = {} # Cells with a wanted, unfinished cell somewhere inside them.
+	for key: Vector3i in _desired:
 		if not _nodes.has(key):
 			var k: Vector3i = key
 			while k.x > 0:
 				k = _parent(k)
 				blocked[k] = true
-	var kept := {}
+	var kept: Dictionary = {}
 	var spare_roots: Array[Vector3i] = []
-	for key in _nodes.keys():
+	for key: Vector3i in _nodes.keys():
 		if _desired.has(key):
 			_active.erase(key)
 			continue
 		if key.x == 0 and _base.has(key):
 			spare_roots.append(key)
 			continue
-		var keep := false
+		var keep: bool = false
 		if blocked.has(key):
 			keep = true # Splitting: its smaller cells are not all ready.
 		else:
@@ -665,18 +665,18 @@ func _resolve() -> void:
 
 	# Find wanted cells that nothing is standing in for, and switch on the big cell under them.
 	if not spare_roots.is_empty():
-		var below := {} # Cells that have an old, shown cell somewhere inside them.
-		for key in kept:
+		var below: Dictionary = {} # Cells that have an old, shown cell somewhere inside them.
+		for key: Vector3i in kept:
 			if _nodes[key].visible:
 				var k: Vector3i = key
 				while k.x > 0:
 					k = _parent(k)
 					below[k] = true
-		var holes := {}
-		for key in _desired:
+		var holes: Dictionary = {}
+		for key: Vector3i in _desired:
 			if _nodes.has(key) or key.x == 0 or below.has(key):
 				continue
-			var covered := false
+			var covered: bool = false
 			var k: Vector3i = key
 			while k.x > 1:
 				k = _parent(k)
@@ -687,7 +687,7 @@ func _resolve() -> void:
 				while k.x > 0:
 					k = _parent(k)
 				holes[k] = true
-		for root in spare_roots:
+		for root: Vector3i in spare_roots:
 			var cell: MeshInstance3D = _nodes[root]
 			if _active.has(root):
 				if blocked.has(root) and holes.has(root):
@@ -699,7 +699,7 @@ func _resolve() -> void:
 				_active[root] = true
 				kept[root] = true
 				cell.visible = true
-				for key in kept: # Hide older cells inside it so nothing draws twice.
+				for key: Vector3i in kept: # Hide older cells inside it so nothing draws twice.
 					if key.x > 0 and _root_of(key) == root:
 						_nodes[key].visible = false
 			else:
@@ -707,14 +707,14 @@ func _resolve() -> void:
 
 	# Built stand-ins still waiting on their smaller cells show, unless the big cell under them
 	# is still up (it steps aside once nothing else in it is missing).
-	for key in kept:
+	for key: Vector3i in kept:
 		if _stand_ins.has(key):
-			var root := _root_of(key)
+			var root: Vector3i = _root_of(key)
 			_nodes[key].visible = not (_nodes.has(root) and _nodes[root].visible)
 
-	for key in _desired:
+	for key: Vector3i in _desired:
 		if _nodes.has(key):
-			var show := true
+			var show: bool = true
 			var k: Vector3i = key
 			while k.x > 0:
 				k = _parent(k)
@@ -730,16 +730,16 @@ func _resolve() -> void:
 ## (0 when it is the same size or finer), so the terrain shader can bend the edge onto it.
 func _update_edge_drops() -> void:
 	var sides: Array[Vector2i] = [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]
-	for key in _nodes:
+	for key: Vector3i in _nodes:
 		var cell: MeshInstance3D = _nodes[key]
 		if not cell.visible:
 			continue
-		var drops := Vector4.ZERO
-		for e in 4:
+		var drops: Vector4 = Vector4.ZERO
+		for e: int in 4:
 			var nx: int = key.y + sides[e].x
 			var nz: int = key.z + sides[e].y
-			for d in range(1, key.x + 1):
-				var k := Vector3i(key.x - d, nx >> d, nz >> d)
+			for d: int in range(1, key.x + 1):
+				var k: Vector3i = Vector3i(key.x - d, nx >> d, nz >> d)
 				if _nodes.has(k) and _nodes[k].visible:
 					drops[e] = float(mini(d, _MAX_EDGE_DROP))
 					break
@@ -750,19 +750,19 @@ func _update_edge_drops() -> void:
 
 ## Starts the fade-in of a cell's new trees the first time it is shown.
 func _start_fresh_fades() -> void:
-	for key in _nodes:
+	for key: Vector3i in _nodes:
 		var cell: MeshInstance3D = _nodes[key]
 		if cell.visible and cell.has_meta("fresh_rank"):
 			var rank: float = cell.get_meta("fresh_rank")
 			cell.remove_meta("fresh_rank")
-			for child in cell.get_children():
+			for child: Node in cell.get_children():
 				if child is MultiMeshInstance3D:
 					child.set_instance_shader_parameter("fresh_rank", rank)
 					child.set_instance_shader_parameter("fresh_time", _clock)
 
 
 static func _root_of(key: Vector3i) -> Vector3i:
-	var k := key
+	var k: Vector3i = key
 	while k.x > 0:
 		k = _parent(k)
 	return k
@@ -773,7 +773,7 @@ static func _root_of(key: Vector3i) -> Vector3i:
 func _start_jobs() -> void:
 	if not use_threads:
 		# No threads: build here, most urgent first, until this frame's time budget is spent.
-		var start := Time.get_ticks_usec()
+		var start: int = Time.get_ticks_usec()
 		while not _queue.is_empty():
 			var key: Vector3i = _queue.pop_back()
 			_running[key] = -1
@@ -781,7 +781,7 @@ func _start_jobs() -> void:
 			if float(Time.get_ticks_usec() - start) >= main_thread_budget_ms * 1000.0:
 				break
 		return
-	var limit := max_jobs if max_jobs > 0 else clampi(OS.get_processor_count() - 2, 1, 6)
+	var limit: int = max_jobs if max_jobs > 0 else clampi(OS.get_processor_count() - 2, 1, 6)
 	while _running.size() < limit and not _queue.is_empty():
 		var key: Vector3i = _queue.pop_back()
 		_running[key] = WorkerThreadPool.add_task(_build.bind(key), false, "NoiseTerrain cell")
@@ -789,13 +789,13 @@ func _start_jobs() -> void:
 
 func _collect() -> void:
 	_mutex.lock()
-	var take := mini(cells_per_frame, _results.size())
-	var ready := _results.slice(0, take)
+	var take: int = mini(cells_per_frame, _results.size())
+	var ready: Array = _results.slice(0, take)
 	_results = _results.slice(take)
 	_mutex.unlock()
 	if ready.is_empty():
 		return
-	for r in ready:
+	for r: Dictionary in ready:
 		var key: Vector3i = r.key
 		if _running[key] >= 0:
 			WorkerThreadPool.wait_for_task_completion(_running[key])
@@ -816,7 +816,7 @@ func _report() -> void:
 	progress.emit(_batch_done, _batch_total)
 	if _batch_total < 20 and not log_all_batches:
 		return
-	var tenth := _batch_done * 10 / maxi(_batch_total, 1)
+	var tenth: int = _batch_done * 10 / maxi(_batch_total, 1)
 	if tenth != _batch_logged:
 		_batch_logged = tenth
 		print("[NoiseTerrain] building cells: %d / %d (%d%%), %d on screen" % [
@@ -827,7 +827,7 @@ func _report() -> void:
 
 
 func _add_cell(r: Dictionary) -> void:
-	var cell := MeshInstance3D.new()
+	var cell: MeshInstance3D = MeshInstance3D.new()
 	cell.mesh = r.mesh
 	cell.position = Vector3(r.x - _origin_x, 0.0, r.z - _origin_z)
 	cell.visible = false
@@ -860,12 +860,12 @@ func _cell_has_models(size: float) -> bool:
 ## above the returned value. Splitting from a bigger cell: the ones that cell lacked. Merging
 ## from smaller cells: none (2.0). Nothing there before: all of them (0.0).
 func _fresh_rank(key: Vector3i) -> float:
-	var k := key
+	var k: Vector3i = key
 	while k.x > 0:
 		k = _parent(k)
 		if _nodes.has(k) and _nodes[k].visible:
 			return pow(0.25, float(max_lod - _tree_level(k.x))) if k.x >= _tree_top_lod else 0.0
-	for other in _nodes:
+	for other: Vector3i in _nodes:
 		if other.x > key.x and _nodes[other].visible:
 			var shift: int = other.x - key.x
 			if Vector3i(key.x, other.y >> shift, other.z >> shift) == key:
@@ -874,14 +874,14 @@ func _fresh_rank(key: Vector3i) -> float:
 
 
 func _tree_instance(r: Dictionary, mesh: Mesh, material: Material, shadows: bool) -> MultiMeshInstance3D:
-	var multi := MultiMesh.new()
+	var multi: MultiMesh = MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_custom_data = true
 	multi.mesh = mesh
 	multi.instance_count = r.tree_count
 	multi.buffer = r.tree_buffer
 	multi.custom_aabb = r.mesh.custom_aabb
-	var instance := MultiMeshInstance3D.new()
+	var instance: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	instance.multimesh = multi
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -903,43 +903,43 @@ static func forest_cover(s: NoiseTerrainSettings, moist: float, h: float, normal
 func _build(key: Vector3i) -> void:
 	if _closing:
 		return
-	var s := settings
-	var size := s.cell_size / float(1 << key.x)
-	var n := cell_resolution
-	var step := size / float(n)
-	var ox := float(key.y) * size
-	var oz := float(key.z) * size
+	var s: NoiseTerrainSettings = settings
+	var size: float = s.cell_size / float(1 << key.x)
+	var n: int = cell_resolution
+	var step: float = size / float(n)
+	var ox: float = float(key.y) * size
+	var oz: float = float(key.z) * size
 
 	# Heights on a grid one square wider than the cell, so edge normals match the neighbours.
-	var gw := n + 3
-	var heights := PackedFloat32Array()
+	var gw: int = n + 3
+	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(gw * gw)
-	for j in gw:
-		var wz := oz + float(j - 1) * step
-		for i in gw:
+	for j: int in gw:
+		var wz: float = oz + float(j - 1) * step
+		for i: int in gw:
 			heights[j * gw + i] = s.height(ox + float(i - 1) * step, wz)
 
-	var vw := n + 1
-	var main := vw * vw
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colours := PackedColorArray()
+	var vw: int = n + 1
+	var main: int = vw * vw
+	var vertices: PackedVector3Array = PackedVector3Array()
+	var normals: PackedVector3Array = PackedVector3Array()
+	var colours: PackedColorArray = PackedColorArray()
 	vertices.resize(main + 4 * vw)
 	normals.resize(main + 4 * vw)
 	colours.resize(main + 4 * vw)
-	var low := INF
-	var high := -INF
-	var sea := s.sea_level
-	for j in vw:
-		var wz := oz + float(j) * step
-		for i in vw:
-			var g := (j + 1) * gw + i + 1
-			var h := heights[g]
-			var normal := Vector3(heights[g - 1] - heights[g + 1], 2.0 * step, heights[g - gw] - heights[g + gw]).normalized()
-			var vx := ox + float(i) * step
-			var moist := s.moisture(vx, wz)
-			var forest := forest_cover(s, moist, h, normal.y)
-			var v := j * vw + i
+	var low: float = INF
+	var high: float = -INF
+	var sea: float = s.sea_level
+	for j: int in vw:
+		var wz: float = oz + float(j) * step
+		for i: int in vw:
+			var g: int = (j + 1) * gw + i + 1
+			var h: float = heights[g]
+			var normal: Vector3 = Vector3(heights[g - 1] - heights[g + 1], 2.0 * step, heights[g - gw] - heights[g + gw]).normalized()
+			var vx: float = ox + float(i) * step
+			var moist: float = s.moisture(vx, wz)
+			var forest: float = forest_cover(s, moist, h, normal.y)
+			var v: int = j * vw + i
 			vertices[v] = Vector3(float(i) * step, h, float(j) * step)
 			normals[v] = normal
 			colours[v] = Color(moist, forest, s.ground_extra(vx, wz), 1.0)
@@ -947,12 +947,12 @@ func _build(key: Vector3i) -> void:
 			high = maxf(high, h)
 
 	# Skirts: a strip hanging down from each edge hides the cracks between cells of different detail.
-	var skirt := size * 0.06 + 2.0
-	for k in vw:
-		var edge := [k, n * vw + k, k * vw, k * vw + n]
-		for e in 4:
+	var skirt: float = size * 0.06 + 2.0
+	for k: int in vw:
+		var edge: Array = [k, n * vw + k, k * vw, k * vw + n]
+		for e: int in 4:
 			var src: int = edge[e]
-			var dst := main + e * vw + k
+			var dst: int = main + e * vw + k
 			vertices[dst] = vertices[src] - Vector3(0.0, skirt, 0.0)
 			normals[dst] = normals[src]
 			colours[dst] = colours[src]
@@ -963,33 +963,33 @@ func _build(key: Vector3i) -> void:
 	# far it has to move to lie on that line when the neighbour is 1, 2, 3 or 4 levels coarser
 	# (CUSTOM0), and which edge it is on (UV.x, 1 to 4). The terrain shader picks the right one
 	# from the cell's edge_drop, set in _update_edge_drops().
-	var edge_shift := PackedFloat32Array()
+	var edge_shift: PackedFloat32Array = PackedFloat32Array()
 	edge_shift.resize((main + 4 * vw) * 4)
-	var edge_id := PackedVector2Array()
+	var edge_id: PackedVector2Array = PackedVector2Array()
 	edge_id.resize(main + 4 * vw)
-	for e in 4:
+	for e: int in 4:
 		var along: int = key.y if e < 2 else key.z
-		for k in range(1, n):
-			var src := _edge_vertex(e, k, n)
-			var shifts := Vector4.ZERO
-			for d in range(1, _MAX_EDGE_DROP + 1):
-				var dd := mini(d, key.x) # Never coarser than a big cell.
+		for k: int in range(1, n):
+			var src: int = _edge_vertex(e, k, n)
+			var shifts: Vector4 = Vector4.ZERO
+			for d: int in range(1, _MAX_EDGE_DROP + 1):
+				var dd: int = mini(d, key.x) # Never coarser than a big cell.
 				if dd == 0:
 					break
-				var m := 1 << dd
-				var offset := (along - ((along >> dd) << dd)) * n # This cell's start on the coarse grid, in steps.
-				var k0 := (((offset + k) >> dd) << dd) - offset
-				var t := float(k - k0) / float(m)
-				var line := lerpf(_edge_height(e, k0, n, heights, gw, ox, oz, step), _edge_height(e, k0 + m, n, heights, gw, ox, oz, step), t)
+				var m: int = 1 << dd
+				var offset: int = (along - ((along >> dd) << dd)) * n # This cell's start on the coarse grid, in steps.
+				var k0: int = (((offset + k) >> dd) << dd) - offset
+				var t: float = float(k - k0) / float(m)
+				var line: float = lerpf(_edge_height(e, k0, n, heights, gw, ox, oz, step), _edge_height(e, k0 + m, n, heights, gw, ox, oz, step), t)
 				shifts[d - 1] = line - vertices[src].y
-			for v in [src, main + e * vw + k]: # The point and the skirt point under it.
+			for v: int in [src, main + e * vw + k]: # The point and the skirt point under it.
 				edge_shift[v * 4] = shifts.x
 				edge_shift[v * 4 + 1] = shifts.y
 				edge_shift[v * 4 + 2] = shifts.z
 				edge_shift[v * 4 + 3] = shifts.w
 				edge_id[v] = Vector2(float(e + 1), 0.0)
 
-	var arrays := []
+	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
@@ -997,83 +997,83 @@ func _build(key: Vector3i) -> void:
 	arrays[Mesh.ARRAY_TEX_UV] = edge_id
 	arrays[Mesh.ARRAY_CUSTOM0] = edge_shift
 	arrays[Mesh.ARRAY_INDEX] = _indices
-	var mesh := ArrayMesh.new()
+	var mesh: ArrayMesh = ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
 			Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	mesh.surface_set_material(0, terrain_material)
 	mesh.custom_aabb = AABB(Vector3(0.0, low - skirt, 0.0), Vector3(size, high - low + skirt + tree_height * 4.0, size))
 
-	var tree_buffer := PackedFloat32Array()
-	var tree_count := 0
+	var tree_buffer: PackedFloat32Array = PackedFloat32Array()
+	var tree_count: int = 0
 	if trees and key.x >= _tree_top_lod:
 		# Trees live on one fixed world grid at the finest level. Each square of this cell's
 		# tree grid stands for 4^n finest squares and picks one of them (by hash, one level at
 		# a time), so a coarse cell holds exactly a subset of the trees its smaller cells hold:
 		# same spot, size, turn and tint. Nothing moves when cells split or merge.
 		# With tree_detail_boost a cell holds the trees of a finer level (more squares).
-		var tree_level := _tree_level(key.x)
-		var t := tree_grid << (tree_level - key.x)
-		var fine_size := s.cell_size / float(1 << max_lod) / float(tree_grid)
-		var square := s.cell_size / float(1 << tree_level) / float(tree_grid)
+		var tree_level: int = _tree_level(key.x)
+		var t: int = tree_grid << (tree_level - key.x)
+		var fine_size: float = s.cell_size / float(1 << max_lod) / float(tree_grid)
+		var square: float = s.cell_size / float(1 << tree_level) / float(tree_grid)
 		tree_buffer.resize(t * t * 16)
-		for tj in t:
-			for ti in t:
-				var gx := key.y * t + ti
-				var gz := key.z * t + tj
+		for tj: int in t:
+			for ti: int in t:
+				var gx: int = key.y * t + ti
+				var gz: int = key.z * t + tj
 				# Quick skip: moisture barely changes across one square, so a square well
 				# below the forest threshold at its centre has no trees anywhere in it.
 				if s.moisture((float(gx) + 0.5) * square, (float(gz) + 0.5) * square) < 0.43:
 					continue
-				var fx := gx
-				var fz := gz
-				for level in range(tree_level, max_lod):
-					var q := int(_hash(fx, fz, 1000 + level) * 4.0)
+				var fx: int = gx
+				var fz: int = gz
+				for level: int in range(tree_level, max_lod):
+					var q: int = int(_hash(fx, fz, 1000 + level) * 4.0)
 					fx = fx * 2 + (q & 1)
 					fz = fz * 2 + (q >> 1)
-				var wx := (float(fx) + _hash(fx, fz, 11)) * fine_size
-				var wz := (float(fz) + _hash(fx, fz, 12)) * fine_size
+				var wx: float = (float(fx) + _hash(fx, fz, 11)) * fine_size
+				var wz: float = (float(fz) + _hash(fx, fz, 12)) * fine_size
 				# Forest test on the true ground, not this cell's mesh, so every level agrees.
-				var moist := s.tree_moisture(wx, wz)
+				var moist: float = s.tree_moisture(wx, wz)
 				if moist <= 0.46:
 					continue
-				var ht := s.height(wx, wz)
+				var ht: float = s.height(wx, wz)
 				# Slope across about 15 m, like a mid-detail cell sees it: small bumps don't
 				# stop trees, and it matches the forest tint on the ground better.
-				var slope_x := s.height(wx + 15.0, wz) - ht
-				var slope_z := s.height(wx, wz + 15.0) - ht
-				var cover := forest_cover(s, moist, ht, 15.0 / sqrt(slope_x * slope_x + slope_z * slope_z + 225.0))
+				var slope_x: float = s.height(wx + 15.0, wz) - ht
+				var slope_z: float = s.height(wx, wz + 15.0) - ht
+				var cover: float = forest_cover(s, moist, ht, 15.0 / sqrt(slope_x * slope_x + slope_z * slope_z + 225.0))
 				if cover <= 0.02 or _hash(fx, fz, 13) > pow(cover, 0.6):
 					continue
 				# Rank: the coarsest level that still holds this tree sets its range, so the
 				# distance thinning drops trees in the same order the coarse cells do.
-				var c := tree_level
-				var ux := gx
-				var uz := gz
+				var c: int = tree_level
+				var ux: int = gx
+				var uz: int = gz
 				while c > _tree_top_level:
-					var px := ux >> 1
-					var pz := uz >> 1
+					var px: int = ux >> 1
+					var pz: int = uz >> 1
 					if int(_hash(px, pz, 1000 + c - 1) * 4.0) != ((ux & 1) | ((uz & 1) << 1)):
 						break
 					c -= 1
 					ux = px
 					uz = pz
-				var rank_top := pow(0.25, float(max_lod - c))
-				var rank_bottom := 0.0 if c == _tree_top_level else rank_top * 0.25
-				var rank := lerpf(rank_bottom, rank_top, _hash(fx, fz, 14))
+				var rank_top: float = pow(0.25, float(max_lod - c))
+				var rank_bottom: float = 0.0 if c == _tree_top_level else rank_top * 0.25
+				var rank: float = lerpf(rank_bottom, rank_top, _hash(fx, fz, 14))
 				# Sit on this cell's drawn ground.
-				var u := (wx - ox) / step
-				var w := (wz - oz) / step
-				var i0 := clampi(int(u), 0, n - 1)
-				var j0 := clampi(int(w), 0, n - 1)
-				var g := (j0 + 1) * gw + i0 + 1
-				var tx := u - float(i0)
-				var tz := w - float(j0)
-				var h := lerpf(lerpf(heights[g], heights[g + 1], tx), lerpf(heights[g + gw], heights[g + gw + 1], tx), tz)
-				var scale := tree_height * (0.7 + 0.6 * _hash(fx, fz, 15))
-				var angle := TAU * _hash(fx, fz, 16)
-				var cs := cos(angle) * scale
-				var sn := sin(angle) * scale
-				var b := tree_count * 16
+				var u: float = (wx - ox) / step
+				var w: float = (wz - oz) / step
+				var i0: int = clampi(int(u), 0, n - 1)
+				var j0: int = clampi(int(w), 0, n - 1)
+				var g: int = (j0 + 1) * gw + i0 + 1
+				var tx: float = u - float(i0)
+				var tz: float = w - float(j0)
+				var h: float = lerpf(lerpf(heights[g], heights[g + 1], tx), lerpf(heights[g + gw], heights[g + gw + 1], tx), tz)
+				var scale: float = tree_height * (0.7 + 0.6 * _hash(fx, fz, 15))
+				var angle: float = TAU * _hash(fx, fz, 16)
+				var cs: float = cos(angle) * scale
+				var sn: float = sin(angle) * scale
+				var b: int = tree_count * 16
 				tree_buffer[b] = cs
 				tree_buffer[b + 1] = 0.0
 				tree_buffer[b + 2] = sn
@@ -1093,7 +1093,7 @@ func _build(key: Vector3i) -> void:
 				tree_count += 1
 		tree_buffer.resize(tree_count * 16)
 
-	var result := {
+	var result: Dictionary = {
 		"key": key, "mesh": mesh, "x": ox, "z": oz, "size": size,
 		"tree_buffer": tree_buffer, "tree_count": tree_count, "vertex_count": vertices.size(),
 	}
@@ -1104,7 +1104,7 @@ func _build(key: Vector3i) -> void:
 
 ## Vertex index of point k along edge e (0: z = 0, 1: z = size, 2: x = 0, 3: x = size).
 static func _edge_vertex(e: int, k: int, n: int) -> int:
-	var vw := n + 1
+	var vw: int = n + 1
 	match e:
 		0:
 			return k
@@ -1117,15 +1117,15 @@ static func _edge_vertex(e: int, k: int, n: int) -> int:
 
 ## Ground height at point k along edge e, which may lie past the cell's corners.
 func _edge_height(e: int, k: int, n: int, heights: PackedFloat32Array, gw: int, ox: float, oz: float, step: float) -> float:
-	var i := k if e < 2 else (0 if e == 2 else n)
-	var j := k if e >= 2 else (0 if e == 0 else n)
+	var i: int = k if e < 2 else (0 if e == 2 else n)
+	var j: int = k if e >= 2 else (0 if e == 0 else n)
 	if i >= -1 and i <= n + 1 and j >= -1 and j <= n + 1:
 		return heights[(j + 1) * gw + i + 1]
 	return settings.height(ox + float(i) * step, oz + float(j) * step)
 
 
 static func _hash(x: int, y: int, salt: int) -> float:
-	var h := (x * 374761393 + y * 668265263 + salt * 1442695041) & 0xFFFFFFFF
+	var h: int = (x * 374761393 + y * 668265263 + salt * 1442695041) & 0xFFFFFFFF
 	h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
 	h = h ^ (h >> 16)
 	return float(h & 0xFFFFFF) / 16777216.0
@@ -1134,16 +1134,16 @@ static func _hash(x: int, y: int, salt: int) -> float:
 # ---------------------------------------------------------------- one-off setup
 
 static func _make_indices(n: int) -> PackedInt32Array:
-	var vw := n + 1
-	var main := vw * vw
-	var out := PackedInt32Array()
-	for j in n:
-		for i in n:
-			var a := j * vw + i
+	var vw: int = n + 1
+	var main: int = vw * vw
+	var out: PackedInt32Array = PackedInt32Array()
+	for j: int in n:
+		for i: int in n:
+			var a: int = j * vw + i
 			out.append_array([a, a + 1, a + vw, a + 1, a + vw + 1, a + vw])
 	# Skirt strips, drawn both ways round so they show from either side.
-	for e in 4:
-		for k in n:
+	for e: int in 4:
+		for k: int in n:
 			var a: int
 			var b: int
 			match e:
@@ -1159,19 +1159,19 @@ static func _make_indices(n: int) -> PackedInt32Array:
 				_:
 					a = k * vw + n
 					b = (k + 1) * vw + n
-			var c := main + e * vw + k
-			var d := c + 1
+			var c: int = main + e * vw + k
+			var d: int = c + 1
 			out.append_array([a, b, c, b, d, c, a, c, b, b, c, d])
 	return out
 
 
 func _make_materials() -> void:
-	var grey := NoiseTexture2D.new()
+	var grey: NoiseTexture2D = NoiseTexture2D.new()
 	grey.width = 256
 	grey.height = 256
 	grey.seamless = true
 	grey.generate_mipmaps = true
-	var grey_noise := FastNoiseLite.new()
+	var grey_noise: FastNoiseLite = FastNoiseLite.new()
 	grey_noise.frequency = 0.03
 	grey_noise.fractal_octaves = 4
 	grey.noise = grey_noise
@@ -1199,14 +1199,14 @@ func _make_materials() -> void:
 ## happens before the cell holding those trees can swap. A cell of size S only ever shows
 ## things at least S x lod_distance away, which gives safe limits.
 func _setup_tree_fades() -> void:
-	var smallest := settings.cell_size / float(1 << max_lod)
+	var smallest: float = settings.cell_size / float(1 << max_lod)
 	_tree_top_lod = 0
 	while _tree_top_lod < max_lod and settings.cell_size / float(1 << _tree_top_lod) > tree_max_cell_size:
 		_tree_top_lod += 1
 	_tree_top_level = _tree_level(_tree_top_lod)
-	var tree_top := settings.cell_size / float(1 << _tree_top_lod)
-	var model_limit := 2.0 * minf(tree_model_cell_size, tree_top) * lod_distance
-	var far_limit := 2.0 * tree_top * lod_distance
+	var tree_top: float = settings.cell_size / float(1 << _tree_top_lod)
+	var model_limit: float = 2.0 * minf(tree_model_cell_size, tree_top) * lod_distance
+	var far_limit: float = 2.0 * tree_top * lod_distance
 	_tree_fade = {
 		# 0.8 leaves room for the cell picker only re-checking every so often, and for build time.
 		"density": smallest * lod_distance * 0.85 * float(1 << tree_detail_boost),
@@ -1227,7 +1227,7 @@ func _setup_tree_fades() -> void:
 	elif tree_draw == TreeDraw.CARDS_ONLY:
 		_tree_fade.model_start = -2.0
 		_tree_fade.model_end = -1.0
-	for m in _fade_materials():
+	for m: ShaderMaterial in _fade_materials():
 		m.set_shader_parameter("forest_floor_color", forest_floor_color)
 		m.set_shader_parameter("density_distance", _tree_fade.density)
 		m.set_shader_parameter("model_fade_start", _tree_fade.model_start)
@@ -1240,7 +1240,7 @@ func _setup_tree_fades() -> void:
 
 
 func _make_water() -> void:
-	var plane := PlaneMesh.new()
+	var plane: PlaneMesh = PlaneMesh.new()
 	plane.size = Vector2(160000.0, 160000.0)
 	_water_node = MeshInstance3D.new()
 	_water_node.mesh = plane
@@ -1260,13 +1260,13 @@ func _fade_materials() -> Array[ShaderMaterial]:
 ## A copy of the tree mesh where every surface draws with the fading tree shader, filled in
 ## from that surface's own material.
 func _prepare_tree_model(source: Mesh) -> ArrayMesh:
-	var mesh := ArrayMesh.new()
-	for i in source.get_surface_count():
+	var mesh: ArrayMesh = ArrayMesh.new()
+	for i: int in source.get_surface_count():
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, source.surface_get_arrays(i))
-		var original := source.surface_get_material(i)
+		var original: Material = source.surface_get_material(i)
 		if original == null and source is PrimitiveMesh:
 			original = (source as PrimitiveMesh).material
-		var material := _tree_surface_material(original, i)
+		var material: ShaderMaterial = _tree_surface_material(original, i)
 		mesh.surface_set_material(i, material)
 		if not _tree_materials.has(material):
 			_tree_materials.append(material)
@@ -1278,10 +1278,10 @@ func _tree_surface_material(original: Material, index: int) -> ShaderMaterial:
 	# Your own shader can be used as it is if it includes tree_fade.gdshaderinc.
 	if original is ShaderMaterial and original.shader != null and original.shader.code.contains("tree_fade.gdshaderinc"):
 		return original
-	var m := ShaderMaterial.new()
+	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = load(_SHADERS + "tree.gdshader")
 	if original is BaseMaterial3D:
-		var b := original as BaseMaterial3D
+		var b: BaseMaterial3D = original as BaseMaterial3D
 		m.set_shader_parameter("albedo_color", b.albedo_color)
 		if b.albedo_texture != null:
 			m.set_shader_parameter("albedo_texture", b.albedo_texture)
@@ -1301,9 +1301,9 @@ func _tree_surface_material(original: Material, index: int) -> ShaderMaterial:
 ## Renders a side view of the tree (with its own materials, flat white light, so the image
 ## holds plain colours) into the card texture, so distant cards look like the model.
 func _bake_tree_card(source: Mesh) -> void:
-	var aabb := source.get_aabb()
-	var top := maxf(aabb.end.y, 0.05)
-	var half := maxf(maxf(absf(aabb.position.x), absf(aabb.end.x)), maxf(absf(aabb.position.z), absf(aabb.end.z)))
+	var aabb: AABB = source.get_aabb()
+	var top: float = maxf(aabb.end.y, 0.05)
+	var half: float = maxf(maxf(absf(aabb.position.x), absf(aabb.end.x)), maxf(absf(aabb.position.z), absf(aabb.end.z)))
 	half = maxf(half, 0.02)
 	_tree_card_material.set_shader_parameter("width", half * 2.0)
 	_tree_card_material.set_shader_parameter("card_height", top)
@@ -1311,28 +1311,28 @@ func _bake_tree_card(source: Mesh) -> void:
 		print("[NoiseTerrain] tree cards: drawn conifer shape (no bake)")
 		return
 	print("[NoiseTerrain] tree cards: baking from the tree model...")
-	var height_px := 256
-	var width_px := clampi(roundi(height_px * half * 2.0 / top), 16, 512)
-	var viewport := SubViewport.new()
+	var height_px: int = 256
+	var width_px: int = clampi(roundi(height_px * half * 2.0 / top), 16, 512)
+	var viewport: SubViewport = SubViewport.new()
 	viewport.size = Vector2i(width_px, height_px)
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
 	viewport.msaa_3d = Viewport.MSAA_4X
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-	var env := Environment.new()
+	var env: Environment = Environment.new()
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color.WHITE
 	env.ambient_light_energy = 1.0
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	var world := WorldEnvironment.new()
+	var world: WorldEnvironment = WorldEnvironment.new()
 	world.environment = env
 	viewport.add_child(world)
-	var model := MeshInstance3D.new()
+	var model: MeshInstance3D = MeshInstance3D.new()
 	model.mesh = source
 	viewport.add_child(model)
-	var camera := Camera3D.new()
+	var camera: Camera3D = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	camera.size = top
@@ -1344,28 +1344,28 @@ func _bake_tree_card(source: Mesh) -> void:
 	add_child(viewport)
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
-	var image := viewport.get_texture().get_image()
+	var image: Image = viewport.get_texture().get_image()
 	viewport.queue_free()
 	if image == null or image.is_empty():
 		print("[NoiseTerrain] tree cards: bake failed, using the drawn conifer shape")
 		return
 	image.convert(Image.FORMAT_RGBA8)
 	# Fill the clear pixels with the tree's average colour, so mipmaps don't darken the edges.
-	var sum := Color(0, 0, 0, 0)
-	var count := 0
-	for y in image.get_height():
-		for x in image.get_width():
-			var c := image.get_pixel(x, y)
+	var sum: Color = Color(0, 0, 0, 0)
+	var count: int = 0
+	for y: int in image.get_height():
+		for x: int in image.get_width():
+			var c: Color = image.get_pixel(x, y)
 			if c.a > 0.5:
 				sum += c
 				count += 1
 	if count < 10:
 		print("[NoiseTerrain] tree cards: the bake came out empty, using the drawn conifer shape")
 		return
-	var average := sum / float(count)
-	for y in image.get_height():
-		for x in image.get_width():
-			var c := image.get_pixel(x, y)
+	var average: Color = sum / float(count)
+	for y: int in image.get_height():
+		for x: int in image.get_width():
+			var c: Color = image.get_pixel(x, y)
 			if c.a <= 0.5:
 				image.set_pixel(x, y, Color(average.r, average.g, average.b, 0.0))
 	image.generate_mipmaps()
@@ -1383,7 +1383,7 @@ func _bake_tree_impostor(source: Mesh) -> void:
 		print("[NoiseTerrain] tree impostors: no display, using the flat card")
 		return
 	print("[NoiseTerrain] tree impostors: baking %d views..." % [impostor_views * impostor_views])
-	var baker := TreeImpostorBaker.new()
+	var baker: TreeImpostorBaker = TreeImpostorBaker.new()
 	baker.views = impostor_views
 	baker.tile_size = impostor_tile_size
 	baker.slices = impostor_slices
@@ -1391,12 +1391,12 @@ func _bake_tree_impostor(source: Mesh) -> void:
 	baker.collapse_empty = impostor_collapse_empty
 	baker.blend_padding = impostor_blend
 	baker.bake_normals = impostor_normal_map
-	var imp := await baker.bake(source, self)
+	var imp: TreeImpostor = await baker.bake(source, self)
 	if imp == null:
 		print("[NoiseTerrain] tree impostors: bake failed, using the flat card")
 		return
-	var layout := int(impostor_layout) - 1
-	var material := ShaderMaterial.new()
+	var layout: int = int(impostor_layout) - 1
+	var material: ShaderMaterial = ShaderMaterial.new()
 	material.shader = load(_SHADERS + "tree_impostor.gdshader")
 	imp.apply(material, layout, impostor_blend)
 	_tree_materials.erase(_tree_card_material)
@@ -1415,13 +1415,13 @@ func get_tree_impostor() -> TreeImpostor:
 
 
 static func _make_tree_model() -> Mesh:
-	var st := SurfaceTool.new()
+	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_cone(st, 0.0, 0.3, 0.035, 0.03, 5, Color(0.2, 0.13, 0.08))
 	_cone(st, 0.16, 0.72, 0.27, 0.0, 7, Color(0.08, 0.2, 0.05))
 	_cone(st, 0.45, 1.0, 0.19, 0.0, 7, Color(0.13, 0.27, 0.07))
 	st.generate_normals()
-	var material := StandardMaterial3D.new()
+	var material: StandardMaterial3D = StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 0.9
 	st.set_material(material)
@@ -1430,13 +1430,13 @@ static func _make_tree_model() -> Mesh:
 
 static func _cone(st: SurfaceTool, y0: float, y1: float, r0: float, r1: float, sides: int, colour: Color) -> void:
 	st.set_color(colour)
-	for i in sides:
-		var a0 := TAU * float(i) / float(sides)
-		var a1 := TAU * float(i + 1) / float(sides)
-		var p0 := Vector3(cos(a0) * r0, y0, sin(a0) * r0)
-		var p1 := Vector3(cos(a1) * r0, y0, sin(a1) * r0)
-		var q0 := Vector3(cos(a0) * r1, y1, sin(a0) * r1)
-		var q1 := Vector3(cos(a1) * r1, y1, sin(a1) * r1)
+	for i: int in sides:
+		var a0: float = TAU * float(i) / float(sides)
+		var a1: float = TAU * float(i + 1) / float(sides)
+		var p0: Vector3 = Vector3(cos(a0) * r0, y0, sin(a0) * r0)
+		var p1: Vector3 = Vector3(cos(a1) * r0, y0, sin(a1) * r0)
+		var q0: Vector3 = Vector3(cos(a0) * r1, y1, sin(a0) * r1)
+		var q1: Vector3 = Vector3(cos(a1) * r1, y1, sin(a1) * r1)
 		# Clockwise seen from outside: Godot's front face, so the outside is drawn and lit.
 		st.add_vertex(p0)
 		st.add_vertex(p1)
@@ -1449,12 +1449,12 @@ static func _cone(st: SurfaceTool, y0: float, y1: float, r0: float, r1: float, s
 
 ## One flat card, 1 unit tall; the shader turns it to the camera and cuts out the tree shape.
 static func _make_tree_card() -> Mesh:
-	var arrays := []
+	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.3, 1, 0), Vector3(0.3, 1, 0), Vector3(-0.3, 0, 0), Vector3(0.3, 0, 0)])
 	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
 	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)])
 	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 1, 3, 2])
-	var mesh := ArrayMesh.new()
+	var mesh: ArrayMesh = ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
