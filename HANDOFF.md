@@ -28,18 +28,7 @@ Requirements given so far:
 
 ## Files
 
-| File | Role |
-| --- | --- |
-| `addons/noise_terrain/noise_terrain.gd` | `NoiseTerrain`: cell selection, threaded building, show/hide rules, floating origin, water, trees, profiles. |
-| `addons/noise_terrain/noise_terrain_settings.gd` | `NoiseTerrainSettings`: the height function and climate. Thread-safe after `prepare()`. |
-| `addons/noise_terrain/noise_terrain_cell_override.gd` | `NoiseTerrainCellOverride`: one drop-in cell. |
-| `addons/noise_terrain/noise_terrain_sky.gd` | `NoiseTerrainSky`: cloud values, pushed to the sky material and the terrain material. |
-| `addons/noise_terrain/shaders/clouds.gdshaderinc` | Cloud noise shared by the sky (clouds) and terrain (shadows). |
-| `addons/noise_terrain/shaders/*.gdshader` | `sky_clouds`, `terrain`, `water`, `tree`, `tree_billboard`. |
-| `demo/` | Demo scene, fly camera, HUD, `terrain_settings.tres`. |
-| `tools/build_demo.gd` | Rebuilds `demo/demo.tscn` and `demo/terrain_settings.tres`. Edit this, not the .tscn, then re-run it. |
-| `tools/stream_test.gd` | Headless flight test: holes, double draws, floating origin. |
-| `tools/screenshot.gd` | Renders test shots to `user://shots`. |
+See [CODEMAP.md](CODEMAP.md) for what each script does and where to start for common jobs.
 
 ## How it works
 
