@@ -15,7 +15,7 @@ uniform float model_fade_end = 700.0;
 uniform float far_fade_start = 2300.0; // All trees fade out between these two.
 uniform float far_fade_end = 3000.0;
 uniform float grow_rate = 0.25; // Distant trees grow a little to make up for being fewer.
-uniform vec3 forest_floor_color : source_color = vec3(0.14, 0.18, 0.08); // Ground under trees; fading trees start this colour.
+uniform vec3 forest_floor_color : source_color = vec3(0.18, 0.23, 0.11); // Ground under trees; fading trees start this colour.
 
 float tree_metric(vec3 world_base) {
 	vec2 d = world_base.xz - lod_center.xz;
