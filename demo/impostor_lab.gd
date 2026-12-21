@@ -6,14 +6,14 @@ extends Control
 ## to drop the lower bands of trees inside the forest.
 ## Drag to turn the view, wheel to zoom.
 
-const HEIGHTS := [16, 32, 64, 128, 256]
-const TILES := [64, 128, 256, 512]
+const HEIGHTS: Array = [16, 32, 64, 128, 256]
+const TILES: Array = [64, 128, 256, 512]
 
 var _mesh: Mesh
 var _imp: TreeImpostor
-var _busy := false
-var _forest_mode := false
-var _results := {"quality": "", "sweep": "", "forest": ""}
+var _busy: bool = false
+var _forest_mode: bool = false
+var _results: Dictionary = {"quality": "", "sweep": "", "forest": ""}
 
 var _tree_pick: OptionButton
 var _file_dialog: FileDialog
@@ -49,13 +49,13 @@ var _single: Node3D
 var _source: MeshInstance3D
 var _card: MeshInstance3D
 var _card_wire: MeshInstance3D
-var _card_mat := ShaderMaterial.new()
-var _wire_mat := ShaderMaterial.new()
+var _card_mat: ShaderMaterial = ShaderMaterial.new()
+var _wire_mat: ShaderMaterial = ShaderMaterial.new()
 var _forest: ImpostorForest
-var _yaw := 0.6
-var _pitch := 0.15
-var _dist := 2.6
-var _target := Vector3(0.0, 0.5, 0.0)
+var _yaw: float = 0.6
+var _pitch: float = 0.15
+var _dist: float = 2.6
+var _target: Vector3 = Vector3(0.0, 0.5, 0.0)
 
 
 func _ready() -> void:
@@ -79,21 +79,21 @@ func _ready() -> void:
 
 func _build_ui() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var row := HBoxContainer.new()
+	var row: HBoxContainer = HBoxContainer.new()
 	row.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(row)
-	var panel := PanelContainer.new()
+	var panel: PanelContainer = PanelContainer.new()
 	panel.custom_minimum_size.x = 320
 	row.add_child(panel)
-	var scroll := ScrollContainer.new()
+	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panel.add_child(scroll)
-	var box := VBoxContainer.new()
+	var box: VBoxContainer = VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 6)
 	scroll.add_child(box)
 
-	var tabs := TabBar.new()
+	var tabs: TabBar = TabBar.new()
 	tabs.add_tab("Single tree")
 	tabs.add_tab("Forest")
 	tabs.tab_changed.connect(_on_mode)
@@ -101,7 +101,7 @@ func _build_ui() -> void:
 
 	_heading(box, "Tree")
 	_tree_pick = OptionButton.new()
-	for p in ImpostorTestTrees.PRESETS:
+	for p: String in ImpostorTestTrees.PRESETS:
 		_tree_pick.add_item(p)
 	_tree_pick.add_item("Load a mesh or glTF...")
 	_tree_pick.item_selected.connect(_on_tree)
@@ -120,9 +120,9 @@ func _build_ui() -> void:
 	_views_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_views_note.add_theme_font_size_override("font_size", 12)
 	box.add_child(_views_note)
-	var tile_row := _row(box, "Pixels per view")
+	var tile_row: HBoxContainer = _row(box, "Pixels per view")
 	_tile = OptionButton.new()
-	for t in TILES:
+	for t: int in TILES:
 		_tile.add_item(str(t))
 	_tile.select(1)
 	_tile.item_selected.connect(func(_i: int) -> void: _update_views_note())
@@ -136,9 +136,9 @@ func _build_ui() -> void:
 	_button(box, "Bake", _bake)
 
 	_heading(box, "Show")
-	var layout_row := _row(box, "Layout")
+	var layout_row: HBoxContainer = _row(box, "Layout")
 	_layout = OptionButton.new()
-	for n in TreeImpostor.LAYOUT_NAMES:
+	for n: String in TreeImpostor.LAYOUT_NAMES:
 		_layout.add_item(n)
 	_layout.select(TreeImpostor.Layout.BANDS)
 	_layout.item_selected.connect(func(_i: int) -> void: _apply_layout())
@@ -163,9 +163,9 @@ func _build_ui() -> void:
 	_button(box, "Plant forest", _plant)
 	_heat = _check(box, "Overdraw heat map", false)
 	_heat.toggled.connect(func(_on: bool) -> void: _update_heat())
-	var cams := HFlowContainer.new()
-	for preset in ["Ground", "Canopy", "Aerial", "Far"]:
-		var b := Button.new()
+	var cams: HFlowContainer = HFlowContainer.new()
+	for preset: String in ["Ground", "Canopy", "Aerial", "Far"]:
+		var b: Button = Button.new()
 		b.text = preset
 		b.pressed.connect(_camera_preset.bind(preset))
 		cams.add_child(b)
@@ -176,15 +176,15 @@ func _build_ui() -> void:
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_status)
 
-	var right := VBoxContainer.new()
+	var right: VBoxContainer = VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(right)
-	var stack := Control.new()
+	var stack: Control = Control.new()
 	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stack.size_flags_stretch_ratio = 2.0
 	stack.clip_contents = true
 	right.add_child(stack)
-	var container := SubViewportContainer.new()
+	var container: SubViewportContainer = SubViewportContainer.new()
 	container.stretch = true
 	container.set_anchors_preset(Control.PRESET_FULL_RECT)
 	container.gui_input.connect(_on_view_input)
@@ -198,7 +198,7 @@ func _build_ui() -> void:
 	_heat_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	_heat_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_heat_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var heat_mat := ShaderMaterial.new()
+	var heat_mat: ShaderMaterial = ShaderMaterial.new()
 	heat_mat.shader = load("res://demo/impostor_heat.gdshader")
 	_heat_rect.material = heat_mat
 	_heat_rect.visible = false
@@ -211,10 +211,10 @@ func _build_ui() -> void:
 	_heat_legend.visible = false
 	stack.add_child(_heat_legend)
 
-	var bottom := HBoxContainer.new()
+	var bottom: HBoxContainer = HBoxContainer.new()
 	bottom.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(bottom)
-	var atlas_box := Control.new()
+	var atlas_box: Control = Control.new()
 	atlas_box.custom_minimum_size = Vector2(300, 300)
 	bottom.add_child(atlas_box)
 	_atlas_view = TextureRect.new()
@@ -235,7 +235,7 @@ func _build_ui() -> void:
 
 
 func _heading(box: VBoxContainer, text: String) -> void:
-	var l := Label.new()
+	var l: Label = Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", 17)
 	box.add_child(HSeparator.new())
@@ -243,8 +243,8 @@ func _heading(box: VBoxContainer, text: String) -> void:
 
 
 func _row(box: VBoxContainer, text: String) -> HBoxContainer:
-	var r := HBoxContainer.new()
-	var l := Label.new()
+	var r: HBoxContainer = HBoxContainer.new()
+	var l: Label = Label.new()
 	l.text = text
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r.add_child(l)
@@ -253,7 +253,7 @@ func _row(box: VBoxContainer, text: String) -> HBoxContainer:
 
 
 func _spin(box: VBoxContainer, text: String, lo: float, hi: float, value: float, step: float) -> SpinBox:
-	var s := SpinBox.new()
+	var s: SpinBox = SpinBox.new()
 	s.min_value = lo
 	s.max_value = hi
 	s.step = step
@@ -263,7 +263,7 @@ func _spin(box: VBoxContainer, text: String, lo: float, hi: float, value: float,
 
 
 func _check(box: VBoxContainer, text: String, on: bool) -> CheckBox:
-	var c := CheckBox.new()
+	var c: CheckBox = CheckBox.new()
 	c.text = text
 	c.button_pressed = on
 	box.add_child(c)
@@ -271,25 +271,25 @@ func _check(box: VBoxContainer, text: String, on: bool) -> CheckBox:
 
 
 func _button(box: VBoxContainer, text: String, action: Callable) -> void:
-	var b := Button.new()
+	var b: Button = Button.new()
 	b.text = text
 	b.pressed.connect(action)
 	box.add_child(b)
 	_buttons.append(b)
 
 
-func _set_busy(on: bool, text := "") -> void:
+func _set_busy(on: bool, text: String = "") -> void:
 	_busy = on
-	for b in _buttons:
+	for b: Button in _buttons:
 		b.disabled = on
 	if text != "":
 		_status.text = text
 
 
 func _update_views_note() -> void:
-	var g := int(_views.value)
+	var g: int = int(_views.value)
 	var t: int = TILES[_tile.selected]
-	var mb := pow(g * t, 2.0) * 4.0 * 1.333 / 1048576.0 * (2.0 if _normals.button_pressed else 1.0)
+	var mb: float = pow(g * t, 2.0) * 4.0 * 1.333 / 1048576.0 * (2.0 if _normals.button_pressed else 1.0)
 	_views_note.text = "%d views, about %.0f° apart (%d around the horizon). Atlas %d px, %.1f MB%s." % [
 		g * g, rad_to_deg(sqrt(TAU / float(g * g))), 4 * g - 4, g * t, mb, " with the normal map" if _normals.button_pressed else ""]
 
@@ -297,18 +297,18 @@ func _update_views_note() -> void:
 # ---------------------------------------------------------------- 3D
 
 func _build_world() -> void:
-	var env := Environment.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	var sky := Sky.new()
+	var env: Environment = Environment.new()
+	var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
+	var sky: Sky = Sky.new()
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	var world_env := WorldEnvironment.new()
+	var world_env: WorldEnvironment = WorldEnvironment.new()
 	world_env.environment = env
 	_vp.add_child(world_env)
-	var sun := DirectionalLight3D.new()
+	var sun: DirectionalLight3D = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50.0, -30.0, 0.0)
 	_vp.add_child(sun)
 	_cam = Camera3D.new()
@@ -337,7 +337,7 @@ func _build_world() -> void:
 
 
 func _place_camera() -> void:
-	var offset := Vector3(cos(_pitch) * sin(_yaw), sin(_pitch), cos(_pitch) * cos(_yaw)) * _dist
+	var offset: Vector3 = Vector3(cos(_pitch) * sin(_yaw), sin(_pitch), cos(_pitch) * cos(_yaw)) * _dist
 	_cam.look_at_from_position(_target + offset, _target, Vector3.UP)
 
 
@@ -378,8 +378,8 @@ func _on_mode(tab: int) -> void:
 
 
 func _camera_preset(which: String) -> void:
-	var r := _forest.radius
-	var h := _tree_height.value
+	var r: float = _forest.radius
+	var h: float = _tree_height.value
 	match which:
 		"Ground":
 			_target = Vector3(r * 0.2, 1.7, 0.0)
@@ -401,7 +401,7 @@ func _camera_preset(which: String) -> void:
 
 
 func _update_heat() -> void:
-	var on := _forest_mode and _heat.button_pressed
+	var on: bool = _forest_mode and _heat.button_pressed
 	_heat_rect.visible = on
 	_heat_legend.visible = on
 	_heat_rect.texture = _forest.counter_texture() if on else null
@@ -421,7 +421,7 @@ func _on_tree(index: int) -> void:
 
 
 func _on_file(path: String) -> void:
-	var m := ImpostorTestTrees.load_tree(path)
+	var m: Mesh = ImpostorTestTrees.load_tree(path)
 	if m == null:
 		_status.text = "Could not load a mesh from %s" % path
 		return
@@ -431,7 +431,7 @@ func _on_file(path: String) -> void:
 
 
 func _baker(views: int, tile: int) -> TreeImpostorBaker:
-	var b := TreeImpostorBaker.new()
+	var b: TreeImpostorBaker = TreeImpostorBaker.new()
 	b.views = views
 	b.tile_size = tile
 	b.slices = int(_slices.value)
@@ -448,7 +448,7 @@ func _bake() -> void:
 	if _busy:
 		return
 	_set_busy(true, "Baking...")
-	var imp := await _baker(int(_views.value), TILES[_tile.selected]).bake(_mesh, self)
+	var imp: TreeImpostor = await _baker(int(_views.value), TILES[_tile.selected]).bake(_mesh, self)
 	_set_busy(false)
 	if imp == null:
 		_status.text = "The bake failed (it needs a display)."
@@ -480,8 +480,8 @@ func _on_normals(on: bool) -> void:
 func _apply_layout() -> void:
 	if _imp == null:
 		return
-	var l := _layout.selected
-	var mesh := _imp.make_mesh(l)
+	var l: int = _layout.selected
+	var mesh: ArrayMesh = _imp.make_mesh(l)
 	_card.mesh = mesh
 	_card_wire.mesh = mesh
 	_card_wire.visible = _wire.button_pressed
@@ -501,19 +501,19 @@ func _apply_drop() -> void:
 func _draw_atlas_overlay() -> void:
 	if _imp == null:
 		return
-	var box := _atlas_overlay.size
-	var side := minf(box.x, box.y)
-	var origin := (box - Vector2(side, side)) * 0.5
-	var g := _imp.views
+	var box: Vector2 = _atlas_overlay.size
+	var side: float = minf(box.x, box.y)
+	var origin: Vector2 = (box - Vector2(side, side)) * 0.5
+	var g: int = _imp.views
 	var info: Dictionary = _imp.layouts[_layout.selected]
-	var quad := int(info.corners) == 4
-	for j in g:
-		for i in g:
+	var quad: bool = int(info.corners) == 4
+	for j: int in g:
+		for i: int in g:
 			var cs: PackedVector2Array = info.frames[j * g + i]
-			for s in int(info.slots):
-				var pts := PackedVector2Array()
-				for c in (4 if quad else 3):
-					var uv := cs[s * 4 + c]
+			for s: int in int(info.slots):
+				var pts: PackedVector2Array = PackedVector2Array()
+				for c: int in (4 if quad else 3):
+					var uv: Vector2 = cs[s * 4 + c]
 					pts.append(origin + Vector2((i + uv.x) / g, (j + 1.0 - uv.y) / g) * side)
 				pts.append(pts[0])
 				_atlas_overlay.draw_polyline(pts, Color(0.5, 1.0, 0.6, 0.8), 1.0)
@@ -532,8 +532,8 @@ func _compare() -> void:
 	if _busy or _imp == null:
 		return
 	_set_busy(true, "Comparing with the real tree...")
-	var rows := ""
-	for l in TreeImpostor.LAYOUT_NAMES.size():
+	var rows: String = ""
+	for l: int in TreeImpostor.LAYOUT_NAMES.size():
 		var q: Dictionary = await ImpostorQuality.measure(_imp, _mesh, self, l, _blend.button_pressed)
 		rows += _cells([_imp.layouts[l].name, "%.1f%%" % q.match, "%.1f%%" % q.colour_error])
 	_results.quality = "[b]Against the real tree[/b] (12 views between the baked ones, flat colours)\n" + _table(3, _cells(["Layout", "Outline match", "Colour error"]) + rows)
@@ -545,10 +545,10 @@ func _sweep() -> void:
 	if _busy:
 		return
 	_set_busy(true, "Sweeping views per axis...")
-	var rows := ""
-	for g in [4, 6, 8, 10, 12, 16]:
+	var rows: String = ""
+	for g: int in [4, 6, 8, 10, 12, 16]:
 		var tile: int = 2048 / g if _fixed_atlas.button_pressed else TILES[_tile.selected]
-		var imp := await _baker(g, tile).bake(_mesh, self)
+		var imp: TreeImpostor = await _baker(g, tile).bake(_mesh, self)
 		if imp == null:
 			break
 		var q: Dictionary = await ImpostorQuality.measure(imp, _mesh, self, _layout.selected, _blend.button_pressed)
@@ -570,23 +570,23 @@ func _measure() -> void:
 		_status.text = "Measuring needs the Forward+ renderer."
 		return
 	_set_busy(true, "Measuring...")
-	var configs := []
-	for l in TreeImpostor.LAYOUT_NAMES.size():
+	var configs: Array = []
+	for l: int in TreeImpostor.LAYOUT_NAMES.size():
 		configs.append([l, 0])
 	if _drop.value > 0:
 		configs.append([TreeImpostor.Layout.BANDS, int(_drop.value)])
 		configs.append([TreeImpostor.Layout.TRIANGLES, int(_drop.value)])
-	var rid := _vp.get_viewport_rid()
+	var rid: RID = _vp.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(rid, true)
-	var rows := ""
-	var base := 0.0
-	for cfg in configs:
+	var rows: String = ""
+	var base: float = 0.0
+	for cfg: Array in configs:
 		_forest.use(_imp, cfg[0], _blend.button_pressed)
 		_forest.set_drop(cfg[1], _drop_distance.value)
-		for f in 10:
+		for f: int in 10:
 			await RenderingServer.frame_post_draw
-		var ms := 0.0
-		for f in 30:
+		var ms: float = 0.0
+		for f: int in 30:
 			await RenderingServer.frame_post_draw
 			ms += RenderingServer.viewport_get_measured_render_time_gpu(rid)
 		var res: Dictionary = await _forest.count_fragments(_cam, _vp.size)
@@ -608,8 +608,8 @@ func _measure() -> void:
 # ---------------------------------------------------------------- stats
 
 func _cells(values: Array) -> String:
-	var s := ""
-	for v in values:
+	var s: String = ""
+	for v: Variant in values:
 		s += "[cell]%s   [/cell]" % str(v)
 	return s
 
@@ -621,15 +621,15 @@ func _table(columns: int, body: String) -> String:
 func _show_stats() -> void:
 	if _imp == null:
 		return
-	var text := "[b]%d x %d views[/b] (%d, about %.0f° apart), %d px each: atlas %d px, %.1f MB, baked in %.1f s.\n\n" % [
+	var text: String = "[b]%d x %d views[/b] (%d, about %.0f° apart), %d px each: atlas %d px, %.1f MB, baked in %.1f s.\n\n" % [
 		_imp.views, _imp.views, _imp.frame_count(), _imp.view_step_degrees(), _imp.tile_size,
 		_imp.views * _imp.tile_size, _imp.atlas_mb(), _imp.bake_seconds]
-	var costs := _imp.shading_cost(HEIGHTS)
+	var costs: Array = _imp.shading_cost(HEIGHTS)
 	var full: Dictionary = costs[0]
-	var body := _cells(["Shading cost per tree", "Tris", "16 px", "32 px", "64 px", "128 px", "256 px", "On tree"])
-	for c in costs:
-		var row := [c.name, c.triangles]
-		for h in HEIGHTS.size():
+	var body: String = _cells(["Shading cost per tree", "Tris", "16 px", "32 px", "64 px", "128 px", "256 px", "On tree"])
+	for c: Dictionary in costs:
+		var row: Array = [c.name, c.triangles]
+		for h: int in HEIGHTS.size():
 			row.append("%.0f%%" % (100.0 * c.lanes[h] / full.lanes[h]))
 		row.append("%.0f%%" % (100.0 * c.opaque[2] / maxf(c.lanes[2], 1.0)))
 		body += _cells(row)

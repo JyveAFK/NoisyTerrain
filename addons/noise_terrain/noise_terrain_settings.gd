@@ -54,19 +54,19 @@ extends Resource
 @export_group("Cell overrides")
 @export var overrides: Array[NoiseTerrainCellOverride] = []
 
-const _LUT := 256
+const _LUT: int = 256
 
-var _biome := FastNoiseLite.new()
-var _detail := FastNoiseLite.new()
-var _ridge := FastNoiseLite.new()
-var _dune := FastNoiseLite.new()
-var _lake := FastNoiseLite.new()
-var _moist := FastNoiseLite.new()
-var _height_lut := PackedFloat32Array()
-var _rough_lut := PackedFloat32Array()
-var _lake_lut := PackedFloat32Array()
-var _cells := {} # Vector2i -> [PackedFloat32Array, width, height, NoiseTerrainCellOverride]
-var _prepared := false
+var _biome: FastNoiseLite = FastNoiseLite.new()
+var _detail: FastNoiseLite = FastNoiseLite.new()
+var _ridge: FastNoiseLite = FastNoiseLite.new()
+var _dune: FastNoiseLite = FastNoiseLite.new()
+var _lake: FastNoiseLite = FastNoiseLite.new()
+var _moist: FastNoiseLite = FastNoiseLite.new()
+var _height_lut: PackedFloat32Array = PackedFloat32Array()
+var _rough_lut: PackedFloat32Array = PackedFloat32Array()
+var _lake_lut: PackedFloat32Array = PackedFloat32Array()
+var _cells: Dictionary = {} # Vector2i -> [PackedFloat32Array, width, height, NoiseTerrainCellOverride]
+var _prepared: bool = false
 
 
 ## Fills in any missing curves with sensible defaults.
@@ -80,10 +80,10 @@ func ensure_defaults() -> void:
 
 
 static func _curve(points: Array, low: float, high: float) -> Curve:
-	var c := Curve.new()
+	var c: Curve = Curve.new()
 	c.min_value = low
 	c.max_value = high
-	for p in points:
+	for p: Array in points:
 		c.add_point(Vector2(p[0], p[1]))
 	return c
 
@@ -103,10 +103,10 @@ func prepare() -> void:
 	_rough_lut = _bake(roughness_curve)
 	_lake_lut = _bake(lake_curve)
 	_cells.clear()
-	for o in overrides:
+	for o: NoiseTerrainCellOverride in overrides:
 		if o == null or o.height_map == null:
 			continue
-		var image := o.height_map.get_image()
+		var image: Image = o.height_map.get_image()
 		if image == null: # A NoiseTexture2D that is still generating.
 			await o.height_map.changed
 			image = o.height_map.get_image()
@@ -115,12 +115,12 @@ func prepare() -> void:
 			continue
 		if image.is_compressed():
 			image.decompress()
-		var w := image.get_width()
-		var h := image.get_height()
-		var data := PackedFloat32Array()
+		var w: int = image.get_width()
+		var h: int = image.get_height()
+		var data: PackedFloat32Array = PackedFloat32Array()
 		data.resize(w * h)
-		for y in h:
-			for x in w:
+		for y: int in h:
+			for x: int in w:
 				data[y * w + x] = image.get_pixel(x, y).r
 		_cells[o.cell] = [data, w, h, o]
 		print("[NoiseTerrain] override cell %s ready (%dx%d height map)" % [o.cell, w, h])
@@ -136,16 +136,16 @@ func _setup(n: FastNoiseLite, offset: int, frequency: float, octaves: int, fract
 
 
 func _bake(c: Curve) -> PackedFloat32Array:
-	var a := PackedFloat32Array()
+	var a: PackedFloat32Array = PackedFloat32Array()
 	a.resize(_LUT)
-	for i in _LUT:
+	for i: int in _LUT:
 		a[i] = c.sample(float(i) / float(_LUT - 1))
 	return a
 
 
 static func _lut(a: PackedFloat32Array, t: float) -> float:
-	var f := clampf(t, 0.0, 1.0) * float(_LUT - 1)
-	var i := int(f)
+	var f: float = clampf(t, 0.0, 1.0) * float(_LUT - 1)
+	var i: int = int(f)
 	if i >= _LUT - 1:
 		return a[_LUT - 1]
 	return lerpf(a[i], a[i + 1], f - float(i))
@@ -171,37 +171,37 @@ func ground_extra(_x: float, _z: float) -> float:
 
 ## Ground height in metres at a world position. Safe on any thread after prepare().
 func height(x: float, z: float) -> float:
-	var h := _noise_height(x, z)
+	var h: float = _noise_height(x, z)
 	if _cells.is_empty():
 		return h
-	var cx := floori(x / cell_size)
-	var cz := floori(z / cell_size)
-	var entry = _cells.get(Vector2i(cx, cz))
+	var cx: int = floori(x / cell_size)
+	var cz: int = floori(z / cell_size)
+	var entry: Variant = _cells.get(Vector2i(cx, cz))
 	if entry == null:
 		return h
 	var o: NoiseTerrainCellOverride = entry[3]
-	var u := x / cell_size - float(cx)
-	var v := z / cell_size - float(cz)
-	var edge := minf(minf(u, 1.0 - u), minf(v, 1.0 - v)) / o.blend_margin
-	var weight := smoothstep(0.0, 1.0, edge)
-	var mapped := o.base_height + o.height_scale * _bilinear(entry[0], entry[1], entry[2], u, v)
+	var u: float = x / cell_size - float(cx)
+	var v: float = z / cell_size - float(cz)
+	var edge: float = minf(minf(u, 1.0 - u), minf(v, 1.0 - v)) / o.blend_margin
+	var weight: float = smoothstep(0.0, 1.0, edge)
+	var mapped: float = o.base_height + o.height_scale * _bilinear(entry[0], entry[1], entry[2], u, v)
 	if o.mode == NoiseTerrainCellOverride.Mode.ADD:
 		return h + mapped * weight
 	return lerpf(h, mapped, weight)
 
 
 func _noise_height(x: float, z: float) -> float:
-	var b := _biome.get_noise_2d(x, z) * 0.9 + 0.5
-	var base := _lut(_height_lut, b) * max_height
-	var rough := _lut(_rough_lut, b)
-	var d := _detail.get_noise_2d(x, z)
-	var r := _ridge.get_noise_2d(x, z) * 0.5 + 0.5
-	var h := base + rough * detail_height * (d * 0.4 + ridge_amount * r * r) + d * 14.0
+	var b: float = _biome.get_noise_2d(x, z) * 0.9 + 0.5
+	var base: float = _lut(_height_lut, b) * max_height
+	var rough: float = _lut(_rough_lut, b)
+	var d: float = _detail.get_noise_2d(x, z)
+	var r: float = _ridge.get_noise_2d(x, z) * 0.5 + 0.5
+	var h: float = base + rough * detail_height * (d * 0.4 + ridge_amount * r * r) + d * 14.0
 	# Lakes: sink low ground under the water line.
 	# The lake strength fades in and out with the base height (never a hard cut-off, which
 	# would leave a cliff along that contour): none on the sea bed, none on high ground.
 	if base > sea_level - lake_depth * 3.0 and base < lake_max_altitude:
-		var sink := _lut(_lake_lut, _lake.get_noise_2d(x, z) * 0.9 + 0.5)
+		var sink: float = _lut(_lake_lut, _lake.get_noise_2d(x, z) * 0.9 + 0.5)
 		if sink > 0.0:
 			sink *= smoothstep(lake_max_altitude, lake_max_altitude * 0.4, base)
 			sink *= smoothstep(sea_level - lake_depth * 3.0, sea_level + 4.0, base)
@@ -209,22 +209,22 @@ func _noise_height(x: float, z: float) -> float:
 			h = lerpf(h, minf(h, sea_level - lake_depth), sink)
 	# Dunes in dry areas above the water.
 	if dune_height > 0.0:
-		var dry := smoothstep(0.42, 0.3, moisture(x, z))
+		var dry: float = smoothstep(0.42, 0.3, moisture(x, z))
 		if dry > 0.0:
-			var dune := _dune.get_noise_2d(x * 0.45 + z * 0.2, z) * 0.5 + 0.5
+			var dune: float = _dune.get_noise_2d(x * 0.45 + z * 0.2, z) * 0.5 + 0.5
 			h += dry * dune_height * dune * smoothstep(sea_level + 2.0, sea_level + 30.0, h) * (1.0 - rough * 0.7)
 	return h
 
 
 static func _bilinear(data: PackedFloat32Array, w: int, h: int, u: float, v: float) -> float:
-	var fx := clampf(u, 0.0, 1.0) * float(w - 1)
-	var fy := clampf(v, 0.0, 1.0) * float(h - 1)
-	var x0 := int(fx)
-	var y0 := int(fy)
-	var x1 := mini(x0 + 1, w - 1)
-	var y1 := mini(y0 + 1, h - 1)
-	var tx := fx - float(x0)
-	var ty := fy - float(y0)
-	var top := lerpf(data[y0 * w + x0], data[y0 * w + x1], tx)
-	var bottom := lerpf(data[y1 * w + x0], data[y1 * w + x1], tx)
+	var fx: float = clampf(u, 0.0, 1.0) * float(w - 1)
+	var fy: float = clampf(v, 0.0, 1.0) * float(h - 1)
+	var x0: int = int(fx)
+	var y0: int = int(fy)
+	var x1: int = mini(x0 + 1, w - 1)
+	var y1: int = mini(y0 + 1, h - 1)
+	var tx: float = fx - float(x0)
+	var ty: float = fy - float(y0)
+	var top: float = lerpf(data[y0 * w + x0], data[y0 * w + x1], tx)
+	var bottom: float = lerpf(data[y1 * w + x0], data[y1 * w + x1], tx)
 	return lerpf(top, bottom, ty)

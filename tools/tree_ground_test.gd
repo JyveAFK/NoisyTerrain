@@ -19,19 +19,19 @@ func _init() -> void:
 
 
 func _run() -> void:
-	var failures := 0
+	var failures: int = 0
 
 	# 1. Hedgerows. With forest everywhere the same ground would hold all; hedges cover 6% of it.
-	var hedges := await _count_trees(Hedgerows.new())
+	var hedges: int = await _count_trees(Hedgerows.new())
 	print("hedgerows on dry ground: %d trees (at least 3000 wanted)" % hedges)
 	if hedges < 3000:
 		failures += 1
 
 	# 2. Colours of the built-in trees, bare wood, and leaf cards.
-	for i in ImpostorTestTrees.PRESETS.size():
+	for i: int in ImpostorTestTrees.PRESETS.size():
 		failures += _check(ImpostorTestTrees.PRESETS[i], ImpostorTestTrees.preset(i), true)
 	failures += _check("bare tree", _plain(Color(0.45, 0.36, 0.28), null), false)
-	var leaves := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	var leaves: Image = Image.create(16, 16, false, Image.FORMAT_RGBA8)
 	leaves.fill(Color(1.0, 0.0, 0.0, 0.0)) # The gaps are red, and must not count.
 	leaves.fill_rect(Rect2i(0, 0, 8, 16), Color(0.25, 0.5, 0.15, 1.0))
 	failures += _check("leaf texture", _plain(Color.WHITE, ImageTexture.create_from_image(leaves)), true)
@@ -40,16 +40,16 @@ func _run() -> void:
 
 
 func _count_trees(settings: NoiseTerrainSettings) -> int:
-	var terrain := NoiseTerrain.new()
+	var terrain: NoiseTerrain = NoiseTerrain.new()
 	settings.dune_height = 0.0
 	terrain.settings = settings
 	await settings.prepare()
 	terrain._indices = NoiseTerrain._make_indices(terrain.cell_resolution)
 	terrain.terrain_material = ShaderMaterial.new()
 	terrain._setup_tree_fades()
-	var count := 0
-	for z in 8:
-		for x in 8:
+	var count: int = 0
+	for z: int in 8:
+		for x: int in 8:
 			terrain._results.clear()
 			terrain._build(Vector3i(5, x, 8 + z))
 			count += terrain._results[0].tree_count
@@ -58,20 +58,20 @@ func _count_trees(settings: NoiseTerrainSettings) -> int:
 
 
 func _check(label: String, mesh: Mesh, want_green: bool) -> int:
-	var ground := ImpostorTestTrees.ground_colours(mesh)
+	var ground: Dictionary = ImpostorTestTrees.ground_colours(mesh)
 	if ground.is_empty():
 		print("%s: no colours read, WRONG" % label)
 		return 1
 	var c: Color = ground.floor
-	var ok := c.g > c.r and c.g > c.b if want_green else c.r > c.g and c.g > c.b
+	var ok: bool = c.g > c.r and c.g > c.b if want_green else c.r > c.g and c.g > c.b
 	print("%s: ground (%.2f, %.2f, %.2f), %s" % [label, c.r, c.g, c.b, "ok" if ok else "WRONG"])
 	return 0 if ok else 1
 
 
 ## A stand-in tree of one colour (and texture).
 func _plain(colour: Color, texture: Texture2D) -> Mesh:
-	var box := BoxMesh.new()
-	var m := StandardMaterial3D.new()
+	var box: BoxMesh = BoxMesh.new()
+	var m: StandardMaterial3D = StandardMaterial3D.new()
 	m.albedo_color = colour
 	m.albedo_texture = texture
 	box.material = m

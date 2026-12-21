@@ -67,12 +67,12 @@ extends Node
 		cloud_noise = value
 		_dirty = true
 
-const _SKY_SHADER := "res://addons/noise_terrain/shaders/sky_clouds.gdshader"
+const _SKY_SHADER: String = "res://addons/noise_terrain/shaders/sky_clouds.gdshader"
 
-var _dirty := true
+var _dirty: bool = true
 var _noise: Texture2D
-var _terrain_hooked := false
-var _warned := false
+var _terrain_hooked: bool = false
+var _warned: bool = false
 
 
 func _ready() -> void:
@@ -95,7 +95,7 @@ func _process(_delta: float) -> void:
 func get_sky_material() -> ShaderMaterial:
 	if world_environment == null or world_environment.environment == null or world_environment.environment.sky == null:
 		return null
-	var material := world_environment.environment.sky.sky_material as ShaderMaterial
+	var material: ShaderMaterial = world_environment.environment.sky.sky_material as ShaderMaterial
 	if material == null or material.shader == null or material.shader.resource_path != _SKY_SHADER:
 		return null
 	return material
@@ -109,7 +109,7 @@ func apply() -> void:
 	elif _noise == null or not (_noise is NoiseTexture2D):
 		_noise = _make_noise()
 	var targets: Array[ShaderMaterial] = []
-	var sky_material := get_sky_material()
+	var sky_material: ShaderMaterial = get_sky_material()
 	if sky_material != null:
 		targets.append(sky_material)
 		sky_material.set_shader_parameter("cloud_steps", cloud_steps)
@@ -119,8 +119,8 @@ func apply() -> void:
 	if terrain != null and terrain.terrain_material != null:
 		targets.append(terrain.terrain_material)
 		terrain.terrain_material.set_shader_parameter("cloud_shadow_strength", cloud_shadow_strength)
-	var origin := terrain.get_origin() if terrain != null else Vector2.ZERO
-	for m in targets:
+	var origin: Vector2 = terrain.get_origin() if terrain != null else Vector2.ZERO
+	for m: ShaderMaterial in targets:
 		m.set_shader_parameter("clouds_enabled", clouds_enabled)
 		m.set_shader_parameter("cloud_noise", _noise)
 		m.set_shader_parameter("cloud_scale", cloud_scale)
@@ -134,12 +134,12 @@ func apply() -> void:
 
 
 static func _make_noise() -> NoiseTexture2D:
-	var texture := NoiseTexture2D.new()
+	var texture: NoiseTexture2D = NoiseTexture2D.new()
 	texture.width = 512
 	texture.height = 512
 	texture.seamless = true
 	texture.generate_mipmaps = true
-	var n := FastNoiseLite.new()
+	var n: FastNoiseLite = FastNoiseLite.new()
 	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	n.frequency = 0.012
 	n.fractal_octaves = 5

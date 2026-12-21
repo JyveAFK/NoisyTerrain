@@ -11,8 +11,8 @@ func _run() -> void:
 	var lab: Control = load("res://demo/impostor_lab.tscn").instantiate()
 	root.add_child(lab)
 	DirAccess.make_dir_recursive_absolute("user://shots")
-	var tree := 0
-	for a in OS.get_cmdline_user_args():
+	var tree: int = 0
+	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--tree="):
 			tree = int(a.trim_prefix("--tree="))
 	await _settle(lab)
@@ -39,13 +39,13 @@ func _run() -> void:
 
 
 func _settle(lab: Control) -> void:
-	for i in 5:
+	for i: int in 5:
 		await process_frame
 	while lab._busy:
 		await process_frame
 
 
 func _shot(name: String) -> void:
-	for i in 6:
+	for i: int in 6:
 		await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("user://shots/%s.png" % name)

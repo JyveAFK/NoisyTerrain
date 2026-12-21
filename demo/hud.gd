@@ -4,8 +4,8 @@ extends Label
 @export var terrain: NoiseTerrain
 @export var camera: Camera3D
 
-var _done := 0
-var _total := 0
+var _done: int = 0
+var _total: int = 0
 
 
 func _ready() -> void:
@@ -18,8 +18,8 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if terrain == null or camera == null:
 		return
-	var w := terrain.to_world(camera.global_position)
-	var state := "ready"
+	var w: Vector3 = terrain.to_world(camera.global_position)
+	var state: String = "ready"
 	if terrain.is_loading():
 		state = "building cells %d / %d (%d%%)" % [_done, _total, _done * 100 / maxi(_total, 1)]
 	text = "%d fps   %s\nposition %.0f, %.0f   height %.0f m   speed %.0f m/s\ncells on screen %d   waiting %d   kept %d (%.0f MB)   built %d\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed" % [

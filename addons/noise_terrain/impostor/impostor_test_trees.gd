@@ -19,7 +19,7 @@ static func preset(index: int) -> Mesh:
 
 
 static func _material(double_sided: bool) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
+	var m: StandardMaterial3D = StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.roughness = 0.9
 	if double_sided:
@@ -29,49 +29,49 @@ static func _material(double_sided: bool) -> StandardMaterial3D:
 
 ## A palm: bent trunk and fourteen drooping fronds of leaflets.
 static func palm() -> Mesh:
-	var st := SurfaceTool.new()
+	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var top := Vector3(0.08, 0.72, 0.0)
-	var sides := 6
-	for k in 10:
-		var t0 := k / 10.0
-		var t1 := (k + 1) / 10.0
-		var c0 := Vector3(0.08 * t0 * t0, 0.72 * t0, 0.0)
-		var c1 := Vector3(0.08 * t1 * t1, 0.72 * t1, 0.0)
-		var r0 := lerpf(0.035, 0.022, t0)
-		var r1 := lerpf(0.035, 0.022, t1)
+	var top: Vector3 = Vector3(0.08, 0.72, 0.0)
+	var sides: int = 6
+	for k: int in 10:
+		var t0: float = k / 10.0
+		var t1: float = (k + 1) / 10.0
+		var c0: Vector3 = Vector3(0.08 * t0 * t0, 0.72 * t0, 0.0)
+		var c1: Vector3 = Vector3(0.08 * t1 * t1, 0.72 * t1, 0.0)
+		var r0: float = lerpf(0.035, 0.022, t0)
+		var r1: float = lerpf(0.035, 0.022, t1)
 		st.set_color(Color(0.42, 0.36, 0.28))
-		for i in sides:
-			var a0 := TAU * i / sides
-			var a1 := TAU * (i + 1) / sides
-			var p00 := c0 + Vector3(cos(a0), 0, sin(a0)) * r0
-			var p01 := c0 + Vector3(cos(a1), 0, sin(a1)) * r0
-			var p10 := c1 + Vector3(cos(a0), 0, sin(a0)) * r1
-			var p11 := c1 + Vector3(cos(a1), 0, sin(a1)) * r1
+		for i: int in sides:
+			var a0: float = TAU * i / sides
+			var a1: float = TAU * (i + 1) / sides
+			var p00: Vector3 = c0 + Vector3(cos(a0), 0, sin(a0)) * r0
+			var p01: Vector3 = c0 + Vector3(cos(a1), 0, sin(a1)) * r0
+			var p10: Vector3 = c1 + Vector3(cos(a0), 0, sin(a0)) * r1
+			var p11: Vector3 = c1 + Vector3(cos(a1), 0, sin(a1)) * r1
 			st.add_vertex(p00)
 			st.add_vertex(p01)
 			st.add_vertex(p10)
 			st.add_vertex(p01)
 			st.add_vertex(p11)
 			st.add_vertex(p10)
-	var fronds := 14
-	for f in fronds:
-		var ang := TAU * f / fronds + 0.2 * sin(f * 2.3)
-		var dir := Vector3(cos(ang), 0.0, sin(ang))
-		var side := Vector3(-dir.z, 0.0, dir.x)
-		var length := 0.42 + 0.08 * sin(f * 1.7)
-		var lift := 0.25 + 0.15 * cos(f * 2.9)
-		var stations := 14
-		for s in stations:
-			var t := (s + 0.5) / stations
-			var p := top + dir * t * length + Vector3.UP * (lift * t - 0.55 * t * t) * length
-			var next := top + dir * (t + 0.05) * length + Vector3.UP * (lift * (t + 0.05) - 0.55 * (t + 0.05) * (t + 0.05)) * length
-			var along := (next - p).normalized()
-			var leaf := 0.11 * (1.0 - t * 0.55)
-			var green := Color(0.2 + 0.1 * t, 0.42 - 0.08 * t, 0.12)
+	var fronds: int = 14
+	for f: int in fronds:
+		var ang: float = TAU * f / fronds + 0.2 * sin(f * 2.3)
+		var dir: Vector3 = Vector3(cos(ang), 0.0, sin(ang))
+		var side: Vector3 = Vector3(-dir.z, 0.0, dir.x)
+		var length: float = 0.42 + 0.08 * sin(f * 1.7)
+		var lift: float = 0.25 + 0.15 * cos(f * 2.9)
+		var stations: int = 14
+		for s: int in stations:
+			var t: float = (s + 0.5) / stations
+			var p: Vector3 = top + dir * t * length + Vector3.UP * (lift * t - 0.55 * t * t) * length
+			var next: Vector3 = top + dir * (t + 0.05) * length + Vector3.UP * (lift * (t + 0.05) - 0.55 * (t + 0.05) * (t + 0.05)) * length
+			var along: Vector3 = (next - p).normalized()
+			var leaf: float = 0.11 * (1.0 - t * 0.55)
+			var green: Color = Color(0.2 + 0.1 * t, 0.42 - 0.08 * t, 0.12)
 			st.set_color(green)
 			for sgn: float in [-1.0, 1.0]:
-				var tip := p + side * sgn * leaf + Vector3.DOWN * leaf * 0.45 + along * leaf * 0.3
+				var tip: Vector3 = p + side * sgn * leaf + Vector3.DOWN * leaf * 0.45 + along * leaf * 0.3
 				st.add_vertex(p)
 				st.add_vertex(p + along * 0.03)
 				st.add_vertex(tip)
@@ -82,10 +82,10 @@ static func palm() -> Mesh:
 
 ## A round broadleaf: trunk and fourteen low-poly leaf clumps (about 290 triangles).
 static func broadleaf() -> Mesh:
-	var st := SurfaceTool.new()
+	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	NoiseTerrain._cone(st, 0.0, 0.45, 0.05, 0.035, 6, Color(0.33, 0.24, 0.16))
-	var t := (1.0 + sqrt(5.0)) * 0.5
+	var t: float = (1.0 + sqrt(5.0)) * 0.5
 	var ico: Array[Vector3] = [
 		Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0),
 		Vector3(0, -1, t), Vector3(0, 1, t), Vector3(0, -1, -t), Vector3(0, 1, -t),
@@ -95,23 +95,23 @@ static func broadleaf() -> Mesh:
 		0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
 		3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
 	]
-	var rng := RandomNumberGenerator.new()
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 7
 	# Rings of clumps: (height, distance out, count, size).
-	var rings := [[0.55, 0.17, 5, 0.14], [0.72, 0.15, 5, 0.14], [0.87, 0.09, 3, 0.12], [0.97, 0.0, 1, 0.11]]
-	for ring_i in rings.size():
+	var rings: Array = [[0.55, 0.17, 5, 0.14], [0.72, 0.15, 5, 0.14], [0.87, 0.09, 3, 0.12], [0.97, 0.0, 1, 0.11]]
+	for ring_i: int in rings.size():
 		var ring: Array = rings[ring_i]
-		for c in int(ring[2]):
-			var a := TAU * (c + 0.5 * ring_i) / float(ring[2]) + rng.randf_range(-0.25, 0.25)
+		for c: int in int(ring[2]):
+			var a: float = TAU * (c + 0.5 * ring_i) / float(ring[2]) + rng.randf_range(-0.25, 0.25)
 			var r: float = ring[1] * rng.randf_range(0.85, 1.15)
-			var centre := Vector3(cos(a) * r, float(ring[0]) + rng.randf_range(-0.03, 0.03), sin(a) * r)
+			var centre: Vector3 = Vector3(cos(a) * r, float(ring[0]) + rng.randf_range(-0.03, 0.03), sin(a) * r)
 			var size: float = ring[3] * rng.randf_range(0.85, 1.15) / ico[0].length()
-			var squash := Vector3(size, size * 0.8, size)
-			var turn := Basis(Vector3.UP, rng.randf() * TAU)
+			var squash: Vector3 = Vector3(size, size * 0.8, size)
+			var turn: Basis = Basis(Vector3.UP, rng.randf() * TAU)
 			st.set_color(Color(0.12 + rng.randf() * 0.08, 0.3 + rng.randf() * 0.12, 0.08))
 			# Each face reversed (the list winds anticlockwise from outside; Godot's front is clockwise).
-			for f in range(0, faces.size(), 3):
-				for k in [0, 2, 1]:
+			for f: int in range(0, faces.size(), 3):
+				for k: int in [0, 2, 1]:
 					st.add_vertex(centre + turn * (ico[faces[f + k]] * squash))
 	st.generate_normals()
 	st.set_material(_material(false))
@@ -120,12 +120,12 @@ static func broadleaf() -> Mesh:
 
 ## A narrow pine with many thin tiers: a shape a single tall triangle should suit.
 static func tall_pine() -> Mesh:
-	var st := SurfaceTool.new()
+	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	NoiseTerrain._cone(st, 0.0, 0.2, 0.025, 0.02, 6, Color(0.25, 0.17, 0.1))
-	for k in 7:
-		var y0 := 0.12 + k * 0.115
-		var r0 := 0.2 * (1.0 - k / 7.5)
+	for k: int in 7:
+		var y0: float = 0.12 + k * 0.115
+		var r0: float = 0.2 * (1.0 - k / 7.5)
 		NoiseTerrain._cone(st, y0, y0 + 0.22, r0, 0.0, 9, Color(0.07 + 0.01 * k, 0.2 + 0.015 * k, 0.07))
 	st.generate_normals()
 	st.set_material(_material(false))
@@ -134,18 +134,18 @@ static func tall_pine() -> Mesh:
 
 ## Scales and moves a mesh to 1 unit tall, base at the origin, centred on x and z. Materials kept.
 static func normalize(source: Mesh) -> ArrayMesh:
-	var aabb := source.get_aabb()
-	var scale := 1.0 / maxf(aabb.size.y, 0.0001)
-	var shift := Vector3(-aabb.get_center().x, -aabb.position.y, -aabb.get_center().z)
-	var out := ArrayMesh.new()
-	for s in source.get_surface_count():
-		var arrays := source.surface_get_arrays(s)
+	var aabb: AABB = source.get_aabb()
+	var scale: float = 1.0 / maxf(aabb.size.y, 0.0001)
+	var shift: Vector3 = Vector3(-aabb.get_center().x, -aabb.position.y, -aabb.get_center().z)
+	var out: ArrayMesh = ArrayMesh.new()
+	for s: int in source.get_surface_count():
+		var arrays: Array = source.surface_get_arrays(s)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		for i in verts.size():
+		for i: int in verts.size():
 			verts[i] = (verts[i] + shift) * scale
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var m := source.surface_get_material(s)
+		var m: Material = source.surface_get_material(s)
 		if m == null and source is PrimitiveMesh:
 			m = (source as PrimitiveMesh).material
 		out.surface_set_material(s, m)
@@ -155,25 +155,25 @@ static func normalize(source: Mesh) -> ArrayMesh:
 ## Loads a tree: a Mesh resource (.tres, .res, an imported .obj in the project) or a glTF
 ## (.glb / .gltf, anywhere on disk; all its meshes are merged). Returns null on failure.
 static func load_tree(path: String) -> Mesh:
-	var ext := path.get_extension().to_lower()
+	var ext: String = path.get_extension().to_lower()
 	if ext == "glb" or ext == "gltf":
-		var doc := GLTFDocument.new()
-		var state := GLTFState.new()
+		var doc: GLTFDocument = GLTFDocument.new()
+		var state: GLTFState = GLTFState.new()
 		if doc.append_from_file(path, state) != OK:
 			return null
-		var scene := doc.generate_scene(state)
+		var scene: Node = doc.generate_scene(state)
 		if scene == null:
 			return null
-		var merged := ArrayMesh.new()
+		var merged: ArrayMesh = ArrayMesh.new()
 		_merge(scene, Transform3D.IDENTITY, merged)
 		scene.free()
 		return normalize(merged) if merged.get_surface_count() > 0 else null
-	var res := load(path)
+	var res: Resource = load(path)
 	if res is Mesh:
 		return normalize(res)
 	if res is PackedScene:
 		var node: Node = res.instantiate()
-		var merged := ArrayMesh.new()
+		var merged: ArrayMesh = ArrayMesh.new()
 		_merge(node, Transform3D.IDENTITY, merged)
 		node.free()
 		return normalize(merged) if merged.get_surface_count() > 0 else null
@@ -181,30 +181,30 @@ static func load_tree(path: String) -> Mesh:
 
 
 static func _merge(node: Node, parent: Transform3D, into: ArrayMesh) -> void:
-	var xform := parent
+	var xform: Transform3D = parent
 	if node is Node3D:
 		xform = parent * (node as Node3D).transform
 	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
-		var mi := node as MeshInstance3D
-		for s in mi.mesh.get_surface_count():
+		var mi: MeshInstance3D = node as MeshInstance3D
+		for s: int in mi.mesh.get_surface_count():
 			if mi.mesh.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES:
 				continue
-			var arrays := mi.mesh.surface_get_arrays(s)
+			var arrays: Array = mi.mesh.surface_get_arrays(s)
 			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			for i in verts.size():
+			for i: int in verts.size():
 				verts[i] = xform * verts[i]
 			arrays[Mesh.ARRAY_VERTEX] = verts
 			if arrays[Mesh.ARRAY_NORMAL] != null:
 				var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-				for i in normals.size():
+				for i: int in normals.size():
 					normals[i] = (xform.basis * normals[i]).normalized()
 				arrays[Mesh.ARRAY_NORMAL] = normals
 			arrays[Mesh.ARRAY_TANGENT] = null
-			for k in [Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS]:
+			for k: int in [Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS]:
 				arrays[k] = null
 			into.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 			into.surface_set_material(into.get_surface_count() - 1, mi.get_active_material(s))
-	for child in node.get_children():
+	for child: Node in node.get_children():
 		_merge(child, xform, into)
 
 
@@ -213,14 +213,14 @@ static func _merge(node: Node, parent: Transform3D, into: ArrayMesh) -> void:
 ## brown soil with a little of the tree's own colour, and half-green trees something in between.
 ## Empty if the tree's colours can't be read (see average_colour()).
 static func ground_colours(mesh: Mesh) -> Dictionary:
-	var tree := average_colour(mesh)
+	var tree: Color = average_colour(mesh)
 	if tree.a <= 0.0:
 		return {}
 	# How green the tree is: 0 for bare wood and autumn leaves, 1 for full green.
-	var green := smoothstep(0.0, 0.25, (tree.g - tree.r) / maxf(tree.g, 0.001))
-	var soil := Color(0.11, 0.068, 0.034).lerp(tree, 0.25) # (Linear, like tree.)
-	var floor_colour := soil.lerp(tree * 0.2, green)
-	var canopy := tree * lerpf(0.4, 0.15, green) # Bare trees hide less of the ground.
+	var green: float = smoothstep(0.0, 0.25, (tree.g - tree.r) / maxf(tree.g, 0.001))
+	var soil: Color = Color(0.11, 0.068, 0.034).lerp(tree, 0.25) # (Linear, like tree.)
+	var floor_colour: Color = soil.lerp(tree * 0.2, green)
+	var canopy: Color = tree * lerpf(0.4, 0.15, green) # Bare trees hide less of the ground.
 	floor_colour.a = 1.0
 	canopy.a = 1.0
 	return {"floor": floor_colour.linear_to_srgb(), "canopy": canopy.linear_to_srgb()}
@@ -230,21 +230,21 @@ static func ground_colours(mesh: Mesh) -> Dictionary:
 ## material colour x texture x vertex colour. Alpha is 0 if it can't be read: no triangles, or
 ## a surface with your own tree shader, whose colours can't be known from here.
 static func average_colour(mesh: Mesh) -> Color:
-	var sum := Vector3.ZERO
-	var total := 0.0
-	for s in mesh.get_surface_count():
-		var material := mesh.surface_get_material(s)
+	var sum: Vector3 = Vector3.ZERO
+	var total: float = 0.0
+	for s: int in mesh.get_surface_count():
+		var material: Material = mesh.surface_get_material(s)
 		if material == null and mesh is PrimitiveMesh:
 			material = (mesh as PrimitiveMesh).material
 		if material is ShaderMaterial and material.shader != null and material.shader.code.contains("tree_fade.gdshaderinc"):
 			return Color(0.0, 0.0, 0.0, 0.0)
-		var base := Color.WHITE
+		var base: Color = Color.WHITE
 		var image: Image = null
-		var use_vertex_colour := true
-		var uv_scale := Vector2.ONE
-		var uv_offset := Vector2.ZERO
+		var use_vertex_colour: bool = true
+		var uv_scale: Vector2 = Vector2.ONE
+		var uv_offset: Vector2 = Vector2.ZERO
 		if material is BaseMaterial3D:
-			var b := material as BaseMaterial3D
+			var b: BaseMaterial3D = material as BaseMaterial3D
 			base = b.albedo_color.srgb_to_linear()
 			use_vertex_colour = b.vertex_color_use_as_albedo
 			uv_scale = Vector2(b.uv1_scale.x, b.uv1_scale.y)
@@ -253,25 +253,25 @@ static func average_colour(mesh: Mesh) -> Color:
 				image = b.albedo_texture.get_image()
 				if image != null and image.is_compressed() and image.decompress() != OK:
 					image = null
-		var arrays := mesh.surface_get_arrays(s)
+		var arrays: Array = mesh.surface_get_arrays(s)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var index := PackedInt32Array()
+		var index: PackedInt32Array = PackedInt32Array()
 		if arrays[Mesh.ARRAY_INDEX] != null:
 			index = arrays[Mesh.ARRAY_INDEX]
-		var colours := PackedColorArray()
+		var colours: PackedColorArray = PackedColorArray()
 		if use_vertex_colour and arrays[Mesh.ARRAY_COLOR] != null:
 			colours = arrays[Mesh.ARRAY_COLOR]
-		var uvs := PackedVector2Array()
+		var uvs: PackedVector2Array = PackedVector2Array()
 		if image != null and not image.is_empty() and arrays[Mesh.ARRAY_TEX_UV] != null:
 			uvs = arrays[Mesh.ARRAY_TEX_UV]
-		var count := (index.size() if not index.is_empty() else verts.size()) / 3
-		var step := maxi(1, count / 4000) # A few thousand triangles are plenty.
-		for t in range(0, count, step):
-			var i := [t * 3, t * 3 + 1, t * 3 + 2]
+		var count: int = (index.size() if not index.is_empty() else verts.size()) / 3
+		var step: int = maxi(1, count / 4000) # A few thousand triangles are plenty.
+		for t: int in range(0, count, step):
+			var i: Array = [t * 3, t * 3 + 1, t * 3 + 2]
 			if not index.is_empty():
 				i = [index[i[0]], index[i[1]], index[i[2]]]
-			var area := (verts[i[1]] - verts[i[0]]).cross(verts[i[2]] - verts[i[0]]).length() * step
-			var c := base
+			var area: float = (verts[i[1]] - verts[i[0]]).cross(verts[i[2]] - verts[i[0]]).length() * step
+			var c: Color = base
 			if not colours.is_empty():
 				c *= (colours[i[0]] + colours[i[1]] + colours[i[2]]) / 3.0
 			if uvs.is_empty():
@@ -280,11 +280,11 @@ static func average_colour(mesh: Mesh) -> Color:
 				continue
 			# Four spots on the triangle, so leaf cards count their leaves and not the gaps.
 			for w: Vector3 in [Vector3(1, 1, 1) / 3.0, Vector3(0.6, 0.2, 0.2), Vector3(0.2, 0.6, 0.2), Vector3(0.2, 0.2, 0.6)]:
-				var uv := (uvs[i[0]] * w.x + uvs[i[1]] * w.y + uvs[i[2]] * w.z) * uv_scale + uv_offset
-				var texel := image.get_pixel(
+				var uv: Vector2 = (uvs[i[0]] * w.x + uvs[i[1]] * w.y + uvs[i[2]] * w.z) * uv_scale + uv_offset
+				var texel: Color = image.get_pixel(
 						mini(int(fposmod(uv.x, 1.0) * image.get_width()), image.get_width() - 1),
 						mini(int(fposmod(uv.y, 1.0) * image.get_height()), image.get_height() - 1))
-				var weight := area * 0.25 * texel.a
+				var weight: float = area * 0.25 * texel.a
 				texel = texel.srgb_to_linear()
 				sum += Vector3(c.r * texel.r, c.g * texel.g, c.b * texel.b) * weight
 				total += weight

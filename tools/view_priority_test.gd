@@ -10,8 +10,8 @@ func _init() -> void:
 
 
 func _run() -> void:
-	var results := {}
-	for priority in [1.0, 3.0]:
+	var results: Dictionary = {}
+	for priority: float in [1.0, 3.0]:
 		results[priority] = await _trial(priority)
 	var off: Dictionary = results[1.0]
 	var on: Dictionary = results[3.0]
@@ -23,7 +23,7 @@ func _run() -> void:
 
 
 func _trial(priority: float) -> Dictionary:
-	var terrain := NoiseTerrain.new()
+	var terrain: NoiseTerrain = NoiseTerrain.new()
 	terrain.settings = load("res://demo/terrain_settings.tres")
 	terrain.trees = false # Tree bakes need a GPU; the order of cells is what is tested.
 	terrain.max_jobs = 2
@@ -31,33 +31,33 @@ func _trial(priority: float) -> Dictionary:
 	# Stand-ins build every coarse cell of the big cell you are in first, ahead or behind (so
 	# the big cell can step aside); turn them off to test the view order on its own.
 	terrain.stand_in_levels = 0
-	var camera := Camera3D.new()
-	var at := Vector3(1500.0, 400.0, 1500.0)
+	var camera: Camera3D = Camera3D.new()
+	var at: Vector3 = Vector3(1500.0, 400.0, 1500.0)
 	camera.look_at_from_position(at, at + Vector3(1.0, -0.25, 0.0)) # Looking along +x, a little down.
 	root.add_child(camera)
 	camera.current = true
 	terrain.target = camera
 	root.add_child(terrain)
-	var order := []
-	var ahead := Vector2(1500.0 + 500.0, 1500.0)
-	var behind := Vector2(1500.0 - 500.0, 1500.0)
-	var found := {"ahead": -1, "behind": -1}
+	var order: Array = []
+	var ahead: Vector2 = Vector2(1500.0 + 500.0, 1500.0)
+	var behind: Vector2 = Vector2(1500.0 - 500.0, 1500.0)
+	var found: Dictionary = {"ahead": -1, "behind": -1}
 	while not terrain._started:
 		await process_frame
 	await process_frame
 	while terrain.is_loading():
-		for key in terrain._nodes:
+		for key: Vector3i in terrain._nodes:
 			if not order.has(key):
 				order.append(key)
-		for name in ["ahead", "behind"]:
+		for name: String in ["ahead", "behind"]:
 			if found[name] < 0:
 				var p: Vector2 = ahead if name == "ahead" else behind
-				var k := _finest_wanted(terrain, p)
+				var k: Vector3i = _finest_wanted(terrain, p)
 				if terrain._nodes.has(k):
 					found[name] = order.size()
 		await process_frame
-	var total := order.size()
-	for name in found:
+	var total: int = order.size()
+	for name: String in found:
 		if found[name] < 0:
 			found[name] = total
 	terrain.queue_free()
@@ -69,8 +69,8 @@ func _trial(priority: float) -> Dictionary:
 
 ## The wanted cell that covers world point p (the finest one, as wanted cells don't overlap).
 func _finest_wanted(terrain: NoiseTerrain, p: Vector2) -> Vector3i:
-	for key in terrain._desired:
-		var size := terrain.settings.cell_size / float(1 << key.x)
+	for key: Vector3i in terrain._desired:
+		var size: float = terrain.settings.cell_size / float(1 << key.x)
 		if p.x >= key.y * size and p.x < (key.y + 1) * size and p.y >= key.z * size and p.y < (key.z + 1) * size:
 			return key
 	return Vector3i(-1, 0, 0)
