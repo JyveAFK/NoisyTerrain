@@ -283,3 +283,22 @@ The cells themselves are unchanged, byte for byte (meshes and tree buffers of 24
 - **Tree placement does its cheap tests first**: the hash roll against wetness, then height, before
   the slope lookups. Whole cells that are dry, or wet all over, skip the per-square moisture test.
 - Dunes are not looked up under water.
+
+## Holding the frame rate (22 Dec 2026)
+
+`target_fps` (off / 30 / 60, default 60). `NoiseTerrainPacer` gets the real length of each frame
+(not `delta`, which Godot smooths) and keeps an `effort` from 0 to 1. A late frame (1.2x too long)
+while building cuts it to 60%; on-time frames grow it back, quickly up to just below the effort that
+last failed and slowly past it. `effort` sets the number of builders (`_builders_allowed`; extra ones
+stop after their current cell) and how many frames apart finished cells are added (1 to 4).
+
+- Main-thread cost of streaming, headless on 4 cores: `_select()` about 2 ms, `_resolve()` about
+  1 ms, adding a cell 0.05 ms. So the visibility update matters, not `cells_per_frame`.
+- `_select()` and `_collect()` each ran `_resolve()` when they fell in one frame. Finished cells are
+  now added first and `_resolve()` runs once.
+- Processor contention from the builders was the larger cause. `frame_rate_test.gd` on 4 cores, with
+  8 ms of game work on 4 threads, late frames off / on: 6 builders 89-94% / 4-5%, automatic (2 builders)
+  10-12% / 0.5%. Cells built in the same time: 1 to 25% fewer with 6 builders, 35% fewer with 2.
+  With the game idle: no late frames, and the same number of cells either way.
+
+Not checked: a real GPU (upload cost and shader compilation can also cause late frames).

@@ -77,6 +77,22 @@ default, 0 turns them off). The big cell steps aside for those, then the ground 
 ahead of you sharpens stand-in by stand-in, nearest first, and works outwards. In the glider
 game the launch area was shown at 15.6 s instead of only when everything was done (about 23 s).
 
+## Holding the frame rate
+
+`target_fps` on `NoiseTerrain` (Streaming group: Off, 30 or 60, default 60) keeps building from
+causing judder. When frames come late while cells are building, fewer cells are built at once and
+finished ones are added less often. When frames are on time again it speeds back up, stopping just
+short of the level that caused trouble. At least one builder always runs, so detail keeps coming,
+only later. The first big cells are always built at full speed, so the rough outline is not delayed.
+
+- It protects the frame rate, it does not cap it. For a steady 30, set `target_fps` to 30 and
+  `Engine.max_fps` to 30.
+- If your game misses the target even with no cells building, only frames worse than that count.
+- Behind a loading screen, set `target_fps` to 0 to load as fast as possible, then set it back.
+- `max_jobs` is still the most cells built at once. The HUD shows the current number and the late
+  frames so far (`get_builder_count()`, `get_late_frame_count()`).
+- `tools/frame_rate_test.gd` compares late frames with it off and on, beside a pretend busy game.
+
 ## Keeping cells (the cache)
 
 Cells you move away from are not thrown away: they are hidden and kept, so coming back shows
@@ -231,6 +247,7 @@ To try it on desktop: `godot --rendering-method gl_compatibility --path .`
 
 - `tools/build_demo.gd` rebuilds the demo scene and settings.
 - `tools/stream_test.gd` flies the world headless and checks for holes and double draws.
+- `tools/frame_rate_test.gd` checks `target_fps` and compares late frames with it off and on.
 - `tools/tree_pop_test.gd` flies low over forest and counts trees that pop (appear, vanish or
   swap model/card in one frame). Add `--fixed-fps 60` before `-s` for a 1/60 s game clock.
 - `tools/tree_subset_test.gd` checks coarse cells hold exactly a subset of the finer cells' trees.
