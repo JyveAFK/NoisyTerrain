@@ -144,7 +144,7 @@ func _sweep(mesh: Mesh) -> void:
 		print("\n== Views per axis: bake, memory and how close it looks to the real tree (blended, %d bands)" % opts.slices)
 		print("views  frames  step   tile  atlas      MB   bake s   match   colour err   (fixed 2048 atlas)")
 		for g: int in [4, 6, 8, 10, 12, 16]:
-			var tile: int = 2048 / g
+			var tile: int = floori(2048.0 / g)
 			var sweep: TreeImpostor = await _bake(mesh, g, tile, opts.tris)
 			var q: Dictionary = await ImpostorQuality.measure(sweep, mesh, root, TreeImpostor.Layout.BANDS, true)
 			var qn: Dictionary = await ImpostorQuality.measure(sweep, mesh, root, TreeImpostor.Layout.BANDS, false)

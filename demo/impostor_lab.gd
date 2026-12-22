@@ -547,7 +547,7 @@ func _sweep() -> void:
 	_set_busy(true, "Sweeping views per axis...")
 	var rows: String = ""
 	for g: int in [4, 6, 8, 10, 12, 16]:
-		var tile: int = 2048 / g if _fixed_atlas.button_pressed else TILES[_tile.selected]
+		var tile: int = floori(2048.0 / g) if _fixed_atlas.button_pressed else TILES[_tile.selected]
 		var imp: TreeImpostor = await _baker(g, tile).bake(_mesh, self)
 		if imp == null:
 			break

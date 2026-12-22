@@ -61,10 +61,11 @@ func _run() -> void:
 	var vanish: int = 0
 	var swap: int = 0
 	var out_and_back: bool = OS.get_cmdline_user_args().has("--back")
+	var halfway: int = floori(frames / 2.0)
 	for f: int in frames:
-		if f == frames / 2:
+		if f == halfway:
 			print("halfway: %d cells waiting, %d built so far" % [terrain.get_pending_count(), terrain.get_build_count() if terrain.has_method("get_build_count") else -1])
-		var direction: float = -1.0 if out_and_back and f >= frames / 2 else 1.0
+		var direction: float = -1.0 if out_and_back and f >= halfway else 1.0
 		target.position += Vector3(speed * 0.3, 0.0, -speed) * direction
 		target.position.y = terrain.get_height(target.position.x, target.position.z) + 140.0
 		await create_timer(0.0166).timeout
