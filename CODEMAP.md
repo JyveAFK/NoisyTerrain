@@ -20,6 +20,7 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 | --- | --- | --- |
 | `noise_terrain.gd` | The terrain node, and by far the biggest file. In order: settings, start-up stages, public queries, per frame and floating origin, cell choice, cache and build order, `_resolve()` (what is shown), cell and tree building, materials, tree baking. | Settings, swapping, all shaders except the sky's, impostor baker |
 | `noise_terrain_swap.gd` | How new cells take over from old (`swap_style`): easing shapes, fading, and holding a merge back until it has eased. | Used by the terrain; `terrain.gdshader` and `cell_ease.gdshaderinc` |
+| `noise_terrain_pacer.gd` | Holds `target_fps`: times each frame and decides how many builders may run and how often finished cells are added. | Used by the terrain |
 | `noise_terrain_settings.gd` | Terrain recipe: noises, curves, lakes, climate, overrides, and the `tree_moisture()` / `ground_extra()` hooks. | Cell overrides; used by the terrain |
 | `noise_terrain_cell_override.gd` | Data for one cell replaced by, or added to from, a height map. | Listed in the settings |
 | `noise_terrain_sky.gd` | Cloud settings and cloud shadows. | Terrain, sun, WorldEnvironment |
@@ -57,6 +58,7 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 | File | Checks |
 | --- | --- |
 | `stream_test.gd` | Holes, double draws, floating origin |
+| `frame_rate_test.gd` | `target_fps`: the pacer's rules, and late frames with it off and on |
 | `cache_test.gd` | Cells kept and reused, memory limit |
 | `standin_test.gd` | Coarse cells shown while finer ones build |
 | `view_priority_test.gd` | Cells ahead are built first |
@@ -66,7 +68,7 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 | `tree_ground_test.gd` | Hedgerows from `tree_moisture()`, ground colours read from trees |
 | `impostor_bench.gd`, `impostor_lab_shots.gd`, `screenshot.gd` | Shading cost, lab shots, demo shots (need a display) |
 
-Only `view_priority_test.gd`, `tree_ground_test.gd` and `swap_test.gd` fail with an exit code; for the rest, read the printed result.
+Only `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
 
 ## Using it in another project
 
@@ -85,6 +87,8 @@ there too.
 - **Hills, lakes, climate, your own world shape:** `noise_terrain_settings.gd` (subclass it).
 - **Holes, pop-in, build order, memory:** `_select()`, `_resolve()`, `_sort_queue()` and
   `_trim_cache()` in `noise_terrain.gd`, then `stream_test.gd` and `cache_test.gd`.
+- **Judder while cells load:** `noise_terrain_pacer.gd`, `_pace()`, `_start_jobs()` and `_collect()` in
+  `noise_terrain.gd`, then `frame_rate_test.gd`.
 - **Cracks between cells:** `_build()`, `_update_edge_drops()` and `terrain.gdshader`, then `seam_test.gd`.
 - **Ground popping when detail changes:** `noise_terrain_swap.gd` and `_coarser_shapes()` in `noise_terrain.gd`, then `swap_test.gd`.
 - **Tree placement:** `_build()`. **Tree fades:** `_setup_tree_fades()` and `tree_fade.gdshaderinc`, then
