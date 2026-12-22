@@ -47,7 +47,12 @@ signal stage_started(step: int, total: int, title: String)
 @export_range(1.0, 30.0) var main_thread_budget_ms: float = 5.0
 
 @export_group("Streaming")
-## Cells built at the same time. 0 = pick from the processor count.
+## The frame rate to protect while cells build. When frames come late, fewer cells are built at
+## once and finished ones are added less often; it speeds up again when there is room. The big
+## cells always come first, so only detail arrives later. OFF = always build at full speed.
+## This does not cap the frame rate: for a steady 30, also set Engine.max_fps to 30.
+@export_enum("Off:0", "30 fps:30", "60 fps:60") var target_fps: int = 60
+## Most cells built at the same time. 0 = pick from the processor count.
 @export var max_jobs: int = 0
 ## Finished cells added to the scene per frame.
 @export_range(1, 32) var cells_per_frame: int = 6
@@ -167,6 +172,14 @@ var _view_at: Array = [Vector3.ZERO, Vector3.ZERO] # Camera position and directi
 var _running: Dictionary = {} # Cells handed to the builders and not collected yet.
 var _handoff: Array[Vector3i] = [] # The ones no builder has picked up yet, most urgent first (_mutex).
 var _tasks: Array[int] = [] # WorkerThreadPool ids of the builders at work.
+var _builders: int = 0 # Builders at work and how many may be: the extra ones stop after their cell (_mutex).
+var _builders_allowed: int = 1
+var _pacer: NoiseTerrainPacer = NoiseTerrainPacer.new()
+var _frame_at: int = 0 # When the last frame started, in microseconds.
+var _was_building: bool = false
+var _outline_built: bool = false # Every big cell of the first build is in: pacing starts.
+var _display_fps: float = 0.0
+var _round_wait: int = 0 # Frames until finished cells are added again.
 var _results: Array = []
 var _mutex: Mutex = Mutex.new()
 var _indices: PackedInt32Array = PackedInt32Array()
@@ -358,12 +371,29 @@ func get_pending_count() -> int:
 	return _queue.size() + _running.size()
 
 
+## How many cells may be built at the same time right now (see target_fps), and at most.
+func get_builder_count() -> int:
+	return _pacer.builders(get_max_builders())
+
+
+func get_max_builders() -> int:
+	if not use_threads:
+		return 1
+	return max_jobs if max_jobs > 0 else clampi(OS.get_processor_count() - 2, 1, 6)
+
+
+## Frames that came late for target_fps while cells were building, since start-up.
+func get_late_frame_count() -> int:
+	return _pacer.late_frames
+
+
 # ---------------------------------------------------------------- per frame
 
 func _process(delta: float) -> void:
 	if not _started:
 		return
 	_clock += delta
+	_pace()
 	var follow: Node3D = target if target != null else get_viewport().get_camera_3d()
 	if follow == null:
 		return
@@ -379,13 +409,45 @@ func _process(delta: float) -> void:
 	var smallest: float = settings.cell_size / float(1 << max_lod)
 	if p.distance_to(_last_select) > smallest * 0.35:
 		_last_select = p
+		# Add finished cells first: _select() then works out what to show once for both.
+		_collect(false)
 		_select(p.x + _origin_x, p.y, p.z + _origin_z)
-	elif _queue.size() > 1 and _view_turned():
-		_sort_queue()
-	_start_jobs()
-	_collect()
+		_start_jobs()
+	else:
+		if _queue.size() > 1 and _view_turned():
+			_sort_queue()
+		_start_jobs()
+		_collect(true)
 	if _water_node != null:
 		_water_node.position = Vector3(snappedf(p.x, 64.0), settings.sea_level, snappedf(p.z, 64.0))
+
+
+## Measures the last frame and sets how hard to work in this one (see NoiseTerrainPacer).
+func _pace() -> void:
+	# The real clock: delta is smoothed by Godot, which hides late frames.
+	var now: int = Time.get_ticks_usec()
+	var frame_ms: float = float(now - _frame_at) / 1000.0
+	var first: bool = _frame_at == 0
+	_frame_at = now
+	_pacer.target_fps = target_fps
+	if first or Engine.get_process_frames() % 120 == 0:
+		_display_fps = _find_display_fps()
+	# The first big cells go at full speed: there is nothing to look at until they are in.
+	if not _outline_built:
+		_outline_built = not _base.is_empty() and _nodes.has_all(_base.keys())
+	elif not first:
+		_pacer.update(frame_ms, _was_building, _display_fps)
+	_was_building = is_loading()
+
+
+## The most frames per second the frame cap and the screen allow (0 = no limit).
+func _find_display_fps() -> float:
+	var most: float = float(Engine.max_fps)
+	if DisplayServer.get_name() != "headless" and DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED:
+		var screen: float = DisplayServer.screen_get_refresh_rate()
+		if screen > 0.0:
+			most = minf(most, screen) if most > 0.0 else screen
+	return most
 
 
 func _shift_origin(follow: Node3D) -> void:
@@ -783,6 +845,8 @@ static func _root_of(key: Vector3i) -> Vector3i:
 func _start_jobs() -> void:
 	if not use_threads:
 		# No threads: build here, most urgent first, until this frame's time budget is spent.
+		if _round_wait > 0:
+			return # Easing off: _collect() counts the frames down.
 		var start: int = Time.get_ticks_usec()
 		while not _queue.is_empty():
 			var key: Vector3i = _queue.pop_back()
@@ -791,7 +855,7 @@ func _start_jobs() -> void:
 			if float(Time.get_ticks_usec() - start) >= main_thread_budget_ms * 1000.0:
 				break
 		return
-	var limit: int = max_jobs if max_jobs > 0 else clampi(OS.get_processor_count() - 2, 1, 6)
+	var limit: int = get_builder_count()
 	for i: int in range(_tasks.size() - 1, -1, -1):
 		if WorkerThreadPool.is_task_completed(_tasks[i]):
 			WorkerThreadPool.wait_for_task_completion(_tasks[i])
@@ -799,11 +863,13 @@ func _start_jobs() -> void:
 	# Keep one spare cell per builder, so a builder that finishes goes straight on to the next
 	# instead of idling until the next frame. No more than that: the queue is re-sorted as you move.
 	_mutex.lock()
+	_builders_allowed = limit
 	while _handoff.size() < limit and not _queue.is_empty():
 		var key: Vector3i = _queue.pop_back()
 		_running[key] = true
 		_handoff.append(key)
 	var wanted: int = mini(limit, _tasks.size() + _handoff.size())
+	_builders += maxi(wanted - _tasks.size(), 0)
 	_mutex.unlock()
 	# High priority: Godot only lets low-priority tasks use 30% of its worker threads (one
 	# thread on a 4-core machine, two on 8), whatever max_jobs says. The limit above is what
@@ -812,19 +878,27 @@ func _start_jobs() -> void:
 		_tasks.append(WorkerThreadPool.add_task(_build_waiting, true, "NoiseTerrain cells"))
 
 
-## One builder, on a worker thread: builds the handed-over cells until there are none left.
+## One builder, on a worker thread: builds the handed-over cells until there are none left, or
+## until there are more builders than allowed.
 func _build_waiting() -> void:
 	while not _closing:
 		_mutex.lock()
-		var waiting: bool = not _handoff.is_empty()
+		var waiting: bool = not _handoff.is_empty() and _builders <= _builders_allowed
 		var key: Vector3i = _handoff.pop_front() if waiting else Vector3i.ZERO
+		if not waiting:
+			_builders -= 1
 		_mutex.unlock()
 		if not waiting:
 			return
 		_build(key)
 
 
-func _collect() -> void:
+## Adds finished cells to the scene. show_now = false leaves what is shown to a _select() that
+## follows in the same frame.
+func _collect(show_now: bool) -> void:
+	if _round_wait > 0:
+		_round_wait -= 1
+		return
 	_mutex.lock()
 	var take: int = mini(cells_per_frame, _results.size())
 	var ready: Array = _results.slice(0, take)
@@ -832,6 +906,7 @@ func _collect() -> void:
 	_mutex.unlock()
 	if ready.is_empty():
 		return
+	_round_wait = _pacer.frames_per_round() - 1
 	for r: Dictionary in ready:
 		var key: Vector3i = r.key
 		_running.erase(key)
@@ -842,8 +917,9 @@ func _collect() -> void:
 		_add_cell(r)
 		if not (_desired.has(key) or _base.has(key) or _stand_ins.has(key)):
 			_retire(key) # Arrived after it stopped being wanted: keep it for later.
-	_resolve()
-	_trim_cache(_select_at.x, _select_at.y, _select_at.z)
+	if show_now:
+		_resolve()
+		_trim_cache(_select_at.x, _select_at.y, _select_at.z)
 	_report()
 
 
