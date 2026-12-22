@@ -266,3 +266,20 @@ Checked on Godot 4.8: every headless test in `tools/`, and renders in Forward+ (
 broadleaf, conifer and bare trees. Not checked: a real GPU. `tree_coverage.gd` logs errors at start
 because it reads a height before the settings are ready (older than this change; its results
 still print).
+
+## Faster cell building (22 Dec 2026)
+
+The cells themselves are unchanged, byte for byte (meshes and tree buffers of 240 cells compared).
+
+- **Worker tasks are high priority.** Godot only runs low-priority `WorkerThreadPool` tasks on 30% of
+  its threads (`threading/worker_pool/low_priority_thread_ratio`): one on 4 cores, two on 8. So
+  `max_jobs` above that did nothing.
+- **Each cell is built from its own `thread_copy()` of the settings.** Script calls on a shared
+  object, and arrays passed to functions, change a shared use count, and threads fight over it: 3
+  threads gave about 1.3x the cells of one, now about 2.1x. A subclass's variables are copied too
+  (noises and float arrays duplicated, everything else shared).
+- **Builders go straight on to the next cell** (`_build_waiting()`, `_handoff`) instead of idling until
+  the next frame.
+- **Tree placement does its cheap tests first**: the hash roll against wetness, then height, before
+  the slope lookups. Whole cells that are dry, or wet all over, skip the per-square moisture test.
+- Dunes are not looked up under water.

@@ -127,6 +127,24 @@ func prepare() -> void:
 	_prepared = true
 
 
+## A copy for one thread to use alone. Godot counts the users of an object, a noise or an array
+## on every script call, and threads sharing them queue up to change those counts. Cheap next
+## to building a cell, so a fresh one is made for each cell and never goes out of date.
+## Copies every variable, a subclass's too; anything but noises and number arrays is shared.
+func thread_copy() -> NoiseTerrainSettings:
+	var copy: NoiseTerrainSettings = get_script().new()
+	for property: Dictionary in get_property_list():
+		if not (property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE):
+			continue
+		var value: Variant = get(property.name)
+		if value is FastNoiseLite:
+			value = value.duplicate()
+		elif value is PackedFloat32Array:
+			value = value.duplicate()
+		copy.set(property.name, value)
+	return copy
+
+
 func _setup(n: FastNoiseLite, offset: int, frequency: float, octaves: int, fractal: int) -> void:
 	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	n.seed = seed * 31 + offset * 1013
@@ -207,8 +225,8 @@ func _noise_height(x: float, z: float) -> float:
 			sink *= smoothstep(sea_level - lake_depth * 3.0, sea_level + 4.0, base)
 			sink = sink * sink * (3.0 - 2.0 * sink) # Ease in and out for gentle shores.
 			h = lerpf(h, minf(h, sea_level - lake_depth), sink)
-	# Dunes in dry areas above the water.
-	if dune_height > 0.0:
+	# Dunes in dry areas above the water (none at all below sea_level + 2, so skip the lookups).
+	if dune_height > 0.0 and h > sea_level + 2.0:
 		var dry: float = smoothstep(0.42, 0.3, moisture(x, z))
 		if dry > 0.0:
 			var dune: float = _dune.get_noise_2d(x * 0.45 + z * 0.2, z) * 0.5 + 0.5
