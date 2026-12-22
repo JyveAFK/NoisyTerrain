@@ -18,7 +18,8 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 
 | File | What it does | Connects to |
 | --- | --- | --- |
-| `noise_terrain.gd` | The terrain node, and by far the biggest file. In order: settings, start-up stages, public queries, per frame and floating origin, cell choice, cache and build order, `_resolve()` (what is shown), cell and tree building, materials, tree baking. | Settings, all shaders except the sky's, impostor baker |
+| `noise_terrain.gd` | The terrain node, and by far the biggest file. In order: settings, start-up stages, public queries, per frame and floating origin, cell choice, cache and build order, `_resolve()` (what is shown), cell and tree building, materials, tree baking. | Settings, swapping, all shaders except the sky's, impostor baker |
+| `noise_terrain_swap.gd` | How new cells take over from old (`swap_style`): easing shapes, fading, and holding a merge back until it has eased. | Used by the terrain; `terrain.gdshader` and `cell_ease.gdshaderinc` |
 | `noise_terrain_pacer.gd` | Holds `target_fps`: times each frame and decides how many builders may run and how often finished cells are added. | Used by the terrain |
 | `noise_terrain_settings.gd` | Terrain recipe: noises, curves, lakes, climate, overrides, and the `tree_moisture()` / `ground_extra()` hooks. | Cell overrides; used by the terrain |
 | `noise_terrain_cell_override.gd` | Data for one cell replaced by, or added to from, a height map. | Listed in the settings |
@@ -43,7 +44,8 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 - `clouds.gdshaderinc`: cloud noise shared by `sky_clouds` and `terrain`.
 - `tree_fade.gdshaderinc`: distance fades, shared by the trees and `terrain`. Mirrored by
   `NoiseTerrain.tree_weights()`; keep the two in step.
-- `tree_fresh.gdshaderinc`: fade-in of late trees, from instance uniforms.
+- `tree_fresh.gdshaderinc`: fade-in of late trees, from instance uniforms, and trees riding on ground that is easing.
+- `cell_ease.gdshaderinc`: how far a cell has eased from one shape to another, shared by `terrain` and the trees.
 
 ## `demo/`
 
@@ -61,11 +63,12 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 | `standin_test.gd` | Coarse cells shown while finer ones build |
 | `view_priority_test.gd` | Cells ahead are built first |
 | `seam_test.gd` | Cracks between detail levels |
+| `swap_test.gd` | Ground jumps, cracks and holes while cells swap, INSTANT against EASE |
 | `tree_pop_test.gd`, `tree_subset_test.gd`, `tree_coverage.gd` | Popping, same trees at every level, density |
 | `tree_ground_test.gd` | Hedgerows from `tree_moisture()`, ground colours read from trees |
 | `impostor_bench.gd`, `impostor_lab_shots.gd`, `screenshot.gd` | Shading cost, lab shots, demo shots (need a display) |
 
-Only `view_priority_test.gd`, `tree_ground_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
+Only `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
 
 ## Using it in another project
 
@@ -87,6 +90,7 @@ there too.
 - **Judder while cells load:** `noise_terrain_pacer.gd`, `_pace()`, `_start_jobs()` and `_collect()` in
   `noise_terrain.gd`, then `frame_rate_test.gd`.
 - **Cracks between cells:** `_build()`, `_update_edge_drops()` and `terrain.gdshader`, then `seam_test.gd`.
+- **Ground popping when detail changes:** `noise_terrain_swap.gd` and `_coarser_shapes()` in `noise_terrain.gd`, then `swap_test.gd`.
 - **Tree placement:** `_build()`. **Tree fades:** `_setup_tree_fades()` and `tree_fade.gdshaderinc`, then
   the tree tests.
 - **Ground colour under trees:** `ground_colours()` in `impostor_test_trees.gd`.

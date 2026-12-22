@@ -30,6 +30,7 @@ void vertex() {
 		VERTEX = vec3(0.0); // Hidden: collapse to a point so nothing is drawn.
 	} else {
 		VERTEX *= tree_grow(m) * tree_fade_scale(thin);
+		VERTEX.y += tree_ride(INSTANCE_CUSTOM) / length(MODEL_MATRIX[1].xyz);
 	}
 }
 
