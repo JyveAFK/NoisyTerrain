@@ -38,6 +38,7 @@ void vertex() {
 		weights = fw;
 		local = imp_card_point(d, imp_corner(UV, imp_layout_frame(d)));
 		VERTEX = (impostor_center + local * impostor_radius) * tree_grow(m) * tree_fade_scale(thin);
+		VERTEX.y += tree_ride(INSTANCE_CUSTOM) / length(MODEL_MATRIX[1].xyz);
 		NORMAL = normalize(d * 0.5 + vec3(0.0, 1.0, 0.0));
 	}
 }

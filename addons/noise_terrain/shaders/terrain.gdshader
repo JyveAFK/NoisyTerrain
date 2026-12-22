@@ -7,6 +7,7 @@ shader_type spatial;
 
 #include "clouds.gdshaderinc"
 #include "tree_fade.gdshaderinc"
+#include "cell_ease.gdshaderinc"
 
 uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D detail_normal : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -34,18 +35,57 @@ varying float sun_shade;
 // by NoiseTerrain. Edge points move onto the coarser cell's edge (CUSTOM0 holds the moves for
 // 1 to 4 levels, UV.x which edge the point is on), so no crack or skirt wall shows.
 instance uniform vec4 edge_drop = vec4(0.0);
+// The same before the last change, and when that was: edges ease from one to the other.
+instance uniform vec4 edge_from = vec4(0.0);
+instance uniform vec4 edge_start = vec4(-100.0);
+
+#ifdef SWAP_FADE
+// x: 1 fading in, -1 fading out, 0 neither. y: when it began.
+instance uniform vec2 cell_fade = vec2(0.0);
+#endif
+
+// Ground normal (x, z) and forest cover of a coarser shape at this point, packed in 8 bits each by
+// NoiseTerrain._coarser_shapes(). Returns the cell's own for its own shape, or if none is stored.
+vec4 shape_look(vec4 stored, float levels, vec4 own) {
+	float v = shape_value(stored, levels);
+	if (v < 0.5) {
+		return own;
+	}
+	float nx = floor(v / 65536.0) / 127.0 - 1.0;
+	float nz = floor(mod(v, 65536.0) / 256.0) / 127.0 - 1.0;
+	return vec4(nx, sqrt(max(1.0 - nx * nx - nz * nz, 0.0)), nz, mod(v, 256.0) / 255.0);
+}
 
 void vertex() {
 	int edge = int(UV.x + 0.5);
 	if (edge > 0) {
-		float d = edge == 1 ? edge_drop.x : (edge == 2 ? edge_drop.y : (edge == 3 ? edge_drop.z : edge_drop.w));
-		VERTEX.y += d < 0.5 ? 0.0 : (d < 1.5 ? CUSTOM0.x : (d < 2.5 ? CUSTOM0.y : (d < 3.5 ? CUSTOM0.z : CUSTOM0.w)));
+		int e = edge - 1;
+		VERTEX.y += mix(shape_value(CUSTOM0, edge_from[e]), shape_value(CUSTOM0, edge_drop[e]), swap_progress(edge_start[e]));
+	}
+	float eased = swap_progress(cell_ease.z);
+	if (cell_ease.x + cell_ease.y * eased > 0.0 && (eased < 1.0 || cell_ease.y > 0.0)) {
+		if (edge == 0) {
+			VERTEX.y += mix(shape_value(CUSTOM0, cell_ease.x), shape_value(CUSTOM0, cell_ease.y), eased);
+		}
+		vec4 own = vec4(NORMAL, COLOR.g);
+		vec4 look = mix(shape_look(CUSTOM1, cell_ease.x, own), shape_look(CUSTOM1, cell_ease.y, own), eased);
+		NORMAL = normalize(look.xyz);
+		COLOR.g = look.w;
 	}
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = MODEL_NORMAL_MATRIX * NORMAL;
 }
 
 void fragment() {
+#ifdef SWAP_FADE
+	if (cell_fade.x != 0.0) {
+		// The new ground takes exactly the pixels the old gives up.
+		bool taken = tree_dither(FRAGCOORD.xy) < swap_progress(cell_fade.y);
+		if (taken != (cell_fade.x > 0.0)) {
+			discard;
+		}
+	}
+#endif
 	vec3 n = normalize(world_normal);
 	vec2 xz = world_pos.xz;
 	float dist = length(VERTEX);

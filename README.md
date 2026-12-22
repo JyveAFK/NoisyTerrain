@@ -58,6 +58,20 @@ Hooks for a subclass of `NoiseTerrainSettings` (a game's own world shape), besid
   `ahead_radius` metres in front of the camera, all of it actually shown (not only built).
   It doesn't wait for far cells or the ones behind.
 
+## Swapping cells smoothly
+
+`swap_style` picks how new ground takes over when a cell splits or merges, and `swap_seconds` (0.5)
+how long it takes. Set them before the terrain starts.
+
+- `INSTANT` (default): in one step.
+- `EASE`: the old shape moves into the new one, and shading, forest tint and trees move with it. The
+  ground stays solid and each piece is drawn once. Cells take longer to build and hold more data.
+- `FADE`: the old ground dissolves into the new pixel by pixel. Both are drawn while it lasts,
+  and the terrain shader can discard pixels, which slows all ground drawing a little.
+
+`EASE` needs `cell_resolution` to divide by 16 to ease from up to 4 levels away (48 and 32 do).
+`tools/swap_test.gd` checks it.
+
 ## What gets built first
 
 The big cells are always built first, as a safety net. After that, cells are built in order
@@ -233,6 +247,8 @@ To try it on desktop: `godot --rendering-method gl_compatibility --path .`
 - `tools/stream_test.gd` flies the world headless and checks for holes and double draws.
 - `tools/tree_pop_test.gd` flies low over forest and counts trees that pop (appear, vanish or
   swap model/card in one frame). Add `--fixed-fps 60` before `-s` for a 1/60 s game clock.
+- `tools/swap_test.gd` measures how far the ground jumps in one frame as cells swap, and checks for
+  cracks and holes while it eases (run with `--fixed-fps 60`).
 - `tools/tree_subset_test.gd` checks coarse cells hold exactly a subset of the finer cells' trees.
 - `tools/tree_ground_test.gd` checks hedgerows from `tree_moisture()` and the ground colours read from trees.
 - `tools/tree_coverage.gd` measures tree coverage by distance, to compare density settings.
@@ -249,5 +265,4 @@ To try it on desktop: `godot --rendering-method gl_compatibility --path .`
 ## Not done yet
 
 - Collision (use `get_height` for now).
-- Smooth blending of the ground between detail levels (ground cells swap in one step; trees fade).
 - Water is one level everywhere, so lakes only form on low ground.

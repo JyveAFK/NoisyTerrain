@@ -34,7 +34,7 @@ void vertex() {
 		to_camera.y = 0.0;
 		to_camera = normalize(to_camera + vec3(0.0001, 0.0, 0.0));
 		vec3 right = vec3(to_camera.z, 0.0, -to_camera.x);
-		VERTEX = base + right * (UV.x - 0.5) * width * tall + vec3(0.0, (1.0 - UV.y) * card_height * tall, 0.0);
+		VERTEX = base + right * (UV.x - 0.5) * width * tall + vec3(0.0, (1.0 - UV.y) * card_height * tall + tree_ride(INSTANCE_CUSTOM), 0.0);
 		NORMAL = normalize(to_camera * 0.5 + vec3(0.0, 1.0, 0.0));
 	}
 }

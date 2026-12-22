@@ -134,7 +134,7 @@ Not checked: a real browser build; performance on web or low-end hardware.
 
 ## Known issues
 
-- Ground cells swap in one step (visible on the ground; trees now fade).
+- Ground cells swap in one step by default (visible on the ground; trees fade). `swap_style` can smooth it.
 - Water is one level, so lakes only form on low ground.
 - Some lake banks are very steep where a lake cuts into a dune or hill (smooth, not jagged).
 - Compatibility lights the scene brighter and more saturated; pale sand can blow out. Cause not pinned down.
@@ -283,3 +283,22 @@ The cells themselves are unchanged, byte for byte (meshes and tree buffers of 24
 - **Tree placement does its cheap tests first**: the hash roll against wetness, then height, before
   the slope lookups. Whole cells that are dry, or wet all over, skip the per-square moisture test.
 - Dunes are not looked up under water.
+
+## Smoother cell swaps (22 Dec 2026)
+
+`swap_style` INSTANT (default, terrain identical byte for byte to before), FADE or EASE. The owner asked
+for a comparison; the default is theirs to choose. Code: `noise_terrain_swap.gd`.
+
+- **EASE** is a geomorph done only by the finer cells. `CUSTOM0` already held each edge point's move onto
+  1 to 4 levels coarser ground; `_coarser_shapes()` fills it for every point, and `CUSTOM1` holds the
+  coarser normal and forest cover, packed. Without those the lighting and forest tint still pop.
+- **Splits** show the new cells at once in the old shape. **Merges** are held back (`holds_merge()`)
+  while the smaller cells ease into the big shape, then swapped. Turning back half way reverses the ease.
+- **Edges** ease between the old and new `edge_drop` on both sides with the same clock, so no crack opens.
+- **Trees** ride along: `INSTANCE_CUSTOM.z` / `.w` hold the move onto 1 and 2 levels coarser ground.
+- **FADE** draws a copy of the old cell with the opposite dither. Its `discard` is compiled in only for that style.
+
+Measured (demo world, software rendering, no real GPU): biggest one-frame ground jump 5.00 m
+INSTANT, 0.25 m EASE at 120 m/s; no cracks, holes or double draws. Still camera on a mountain, trees off:
+most pixels visibly changed in one frame 2.0% INSTANT, 0.2% FADE, 0.05% EASE. EASE cells take about 20%
+longer to build, and their vertices 60 bytes instead of 44. Not checked: frame rates on a real GPU.
