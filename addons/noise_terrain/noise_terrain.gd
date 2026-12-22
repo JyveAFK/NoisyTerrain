@@ -164,7 +164,9 @@ var _build_count: int = 0
 var _select_at: Vector3 = Vector3.ZERO # World x, z and altitude term of the last selection.
 var _queue: Array[Vector3i] = []
 var _view_at: Array = [Vector3.ZERO, Vector3.ZERO] # Camera position and direction at the last sort.
-var _running: Dictionary = {}
+var _running: Dictionary = {} # Cells handed to the builders and not collected yet.
+var _handoff: Array[Vector3i] = [] # The ones no builder has picked up yet, most urgent first (_mutex).
+var _tasks: Array[int] = [] # WorkerThreadPool ids of the builders at work.
 var _results: Array = []
 var _mutex: Mutex = Mutex.new()
 var _indices: PackedInt32Array = PackedInt32Array()
@@ -248,9 +250,12 @@ func _begin_stage(step: int, title: String) -> void:
 func _exit_tree() -> void:
 	_closing = true
 	_queue.clear()
-	for key: Vector3i in _running:
-		if _running[key] >= 0:
-			WorkerThreadPool.wait_for_task_completion(_running[key])
+	_mutex.lock()
+	_handoff.clear()
+	_mutex.unlock()
+	for task: int in _tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_tasks.clear()
 	_running.clear()
 
 
@@ -781,15 +786,42 @@ func _start_jobs() -> void:
 		var start: int = Time.get_ticks_usec()
 		while not _queue.is_empty():
 			var key: Vector3i = _queue.pop_back()
-			_running[key] = -1
+			_running[key] = true
 			_build(key)
 			if float(Time.get_ticks_usec() - start) >= main_thread_budget_ms * 1000.0:
 				break
 		return
 	var limit: int = max_jobs if max_jobs > 0 else clampi(OS.get_processor_count() - 2, 1, 6)
-	while _running.size() < limit and not _queue.is_empty():
+	for i: int in range(_tasks.size() - 1, -1, -1):
+		if WorkerThreadPool.is_task_completed(_tasks[i]):
+			WorkerThreadPool.wait_for_task_completion(_tasks[i])
+			_tasks.remove_at(i)
+	# Keep one spare cell per builder, so a builder that finishes goes straight on to the next
+	# instead of idling until the next frame. No more than that: the queue is re-sorted as you move.
+	_mutex.lock()
+	while _handoff.size() < limit and not _queue.is_empty():
 		var key: Vector3i = _queue.pop_back()
-		_running[key] = WorkerThreadPool.add_task(_build.bind(key), false, "NoiseTerrain cell")
+		_running[key] = true
+		_handoff.append(key)
+	var wanted: int = mini(limit, _tasks.size() + _handoff.size())
+	_mutex.unlock()
+	# High priority: Godot only lets low-priority tasks use 30% of its worker threads (one
+	# thread on a 4-core machine, two on 8), whatever max_jobs says. The limit above is what
+	# leaves processor time for the game.
+	while _tasks.size() < wanted:
+		_tasks.append(WorkerThreadPool.add_task(_build_waiting, true, "NoiseTerrain cells"))
+
+
+## One builder, on a worker thread: builds the handed-over cells until there are none left.
+func _build_waiting() -> void:
+	while not _closing:
+		_mutex.lock()
+		var waiting: bool = not _handoff.is_empty()
+		var key: Vector3i = _handoff.pop_front() if waiting else Vector3i.ZERO
+		_mutex.unlock()
+		if not waiting:
+			return
+		_build(key)
 
 
 func _collect() -> void:
@@ -802,8 +834,6 @@ func _collect() -> void:
 		return
 	for r: Dictionary in ready:
 		var key: Vector3i = r.key
-		if _running[key] >= 0:
-			WorkerThreadPool.wait_for_task_completion(_running[key])
 		_running.erase(key)
 		_batch_done += 1
 		_build_count += 1
@@ -908,7 +938,8 @@ static func forest_cover(s: NoiseTerrainSettings, moist: float, h: float, normal
 func _build(key: Vector3i) -> void:
 	if _closing:
 		return
-	var s: NoiseTerrainSettings = settings
+	# A private copy: threads calling into one shared settings object slow each other down a lot.
+	var s: NoiseTerrainSettings = settings.thread_copy()
 	var size: float = s.cell_size / float(1 << key.x)
 	var n: int = cell_resolution
 	var step: float = size / float(n)
@@ -934,7 +965,8 @@ func _build(key: Vector3i) -> void:
 	colours.resize(main + 4 * vw)
 	var low: float = INF
 	var high: float = -INF
-	var sea: float = s.sea_level
+	var driest: float = INF
+	var wettest: float = -INF
 	for j: int in vw:
 		var wz: float = oz + float(j) * step
 		for i: int in vw:
@@ -950,6 +982,8 @@ func _build(key: Vector3i) -> void:
 			colours[v] = Color(moist, forest, s.ground_extra(vx, wz), 1.0)
 			low = minf(low, h)
 			high = maxf(high, h)
+			driest = minf(driest, moist)
+			wettest = maxf(wettest, moist)
 
 	# Skirts: a strip hanging down from each edge hides the cracks between cells of different detail.
 	var skirt: float = size * 0.06 + 2.0
@@ -984,6 +1018,8 @@ func _build(key: Vector3i) -> void:
 				var m: int = 1 << dd
 				var offset: int = (along - ((along >> dd) << dd)) * n # This cell's start on the coarse grid, in steps.
 				var k0: int = (((offset + k) >> dd) << dd) - offset
+				if k0 == k:
+					continue # On a point of the coarse edge already: nothing to move.
 				var t: float = float(k - k0) / float(m)
 				var line: float = lerpf(_edge_height(e, k0, n, heights, gw, ox, oz, step), _edge_height(e, k0 + m, n, heights, gw, ox, oz, step), t)
 				shifts[d - 1] = line - vertices[src].y
@@ -1010,7 +1046,12 @@ func _build(key: Vector3i) -> void:
 
 	var tree_buffer: PackedFloat32Array = PackedFloat32Array()
 	var tree_count: int = 0
-	if trees and key.x >= _tree_top_lod:
+	# Moisture changes far less than 0.03 between two points of this cell's grid, so the values
+	# seen above settle the quick skip below for the whole cell in most cells: nothing can grow
+	# in a cell that is dry all over, and a cell that is wet all over has no square to skip.
+	var too_dry: bool = _tree_quick_skip and wettest < 0.43
+	var check_squares: bool = _tree_quick_skip and driest < 0.46
+	if trees and key.x >= _tree_top_lod and not too_dry:
 		# Trees live on one fixed world grid at the finest level. Each square of this cell's
 		# tree grid stands for 4^n finest squares and picks one of them (by hash, one level at
 		# a time), so a coarse cell holds exactly a subset of the trees its smaller cells hold:
@@ -1028,7 +1069,7 @@ func _build(key: Vector3i) -> void:
 				# Quick skip: moisture barely changes across one square, so a square well
 				# below the forest threshold at its centre has no trees anywhere in it.
 				# (Your own tree_moisture() may change sharply, for hedgerows say: no skip.)
-				if _tree_quick_skip and s.tree_moisture((float(gx) + 0.5) * square, (float(gz) + 0.5) * square) < 0.43:
+				if check_squares and s.tree_moisture((float(gx) + 0.5) * square, (float(gz) + 0.5) * square) < 0.43:
 					continue
 				var fx: int = gx
 				var fz: int = gz
@@ -1042,13 +1083,21 @@ func _build(key: Vector3i) -> void:
 				var moist: float = s.tree_moisture(wx, wz)
 				if moist <= 0.46:
 					continue
+				# The dice roll that thins the forest edge comes before the height lookups (the
+				# slow part): wetness alone, then wetness and height, already limit the cover.
+				var roll: float = _hash(fx, fz, 13)
+				if roll > pow(smoothstep(0.46, 0.6, moist), 0.6):
+					continue
 				var ht: float = s.height(wx, wz)
+				var most: float = forest_cover(s, moist, ht, 1.0)
+				if most <= 0.02 or roll > pow(most, 0.6):
+					continue
 				# Slope across about 15 m, like a mid-detail cell sees it: small bumps don't
 				# stop trees, and it matches the forest tint on the ground better.
 				var slope_x: float = s.height(wx + 15.0, wz) - ht
 				var slope_z: float = s.height(wx, wz + 15.0) - ht
 				var cover: float = forest_cover(s, moist, ht, 15.0 / sqrt(slope_x * slope_x + slope_z * slope_z + 225.0))
-				if cover <= 0.02 or _hash(fx, fz, 13) > pow(cover, 0.6):
+				if cover <= 0.02 or roll > pow(cover, 0.6):
 					continue
 				# Rank: the coarsest level that still holds this tree sets its range, so the
 				# distance thinning drops trees in the same order the coarse cells do.
