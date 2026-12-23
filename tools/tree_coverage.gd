@@ -38,7 +38,7 @@ func _run() -> void:
 					continue
 				var mm: MultiMesh = child.multimesh
 				var is_model: bool = child.material_override == null # Cards (flat or impostor) carry the card material.
-				var stride: int = 12 + (4 if mm.use_custom_data else 0)
+				var stride: int = 12 + (4 if mm.use_colors else 0) + (4 if mm.use_custom_data else 0)
 				var buf: PackedFloat32Array = mm.buffer
 				for i: int in mm.instance_count:
 					var o: int = i * stride
@@ -49,7 +49,7 @@ func _run() -> void:
 					var m: float = sqrt(d * d + altitude * altitude)
 					var w: float = 1.0
 					if fading:
-						var ww: Vector2 = terrain.call("tree_weights", m, buf[o + 12])
+						var ww: Vector2 = terrain.call("tree_weights", m, buf[o + stride - 4])
 						w = ww.x if is_model else ww.y
 						var thin: float = ww.x + ww.y
 						var fades: Dictionary = terrain.get("_tree_fade")
