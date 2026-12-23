@@ -130,7 +130,7 @@ Godot 4.5.1, software rendering (no real GPU), so no frame rates.
 - Renders checked by eye in Forward+ and Compatibility.
 - The owner ran the first version on their own machine: 60 fps on the HUD in their screenshots, and happy with the speed and the mountains. Later versions have not been confirmed there yet.
 
-Not checked: a real browser build; performance on web or low-end hardware.
+Not checked: performance on web or low-end hardware.
 
 ## Known issues
 
@@ -321,3 +321,20 @@ Measured (demo world, software rendering, no real GPU): biggest one-frame ground
 INSTANT, 0.25 m EASE at 120 m/s; no cracks, holes or double draws. Still camera on a mountain, trees off:
 most pixels visibly changed in one frame 2.0% INSTANT, 0.2% FADE, 0.05% EASE. EASE cells take about 20%
 longer to build, and their vertices 60 bytes instead of 44. Not checked: frame rates on a real GPU.
+
+## Rainbow trees in Compatibility (23 Dec 2026)
+
+Close-up trees came out in random bright colours in the Compatibility renderer, which web builds use.
+It is a Godot 4.8 bug: `MeshStorage::_multimesh_set_buffer()` in the GLES3 driver does not fill in the
+instance colour when a MultiMesh has custom data but no colours, so the raw bits of each tree's rank and
+tint were read as a colour, and Godot multiplies vertex colours by it. Cards do not read `COLOR`, so
+they were never affected.
+
+In Compatibility the tree buffer now holds a white colour per tree (`_tree_stride` 20 instead of 16
+floats). The driver reserves that space either way, so it takes no more GPU memory, and Forward+ and
+Mobile are unchanged. Godot's master branch fills the colours in itself; once the project needs a
+version with that fix, `_tree_stride` can go back to a fixed 16.
+
+Checked on Godot 4.8 with software rendering: the same forest view before and after, in desktop
+Compatibility and in a web export (no threads) running in Chromium. Forward+ renders are identical
+pixel for pixel, and the tree tests give the same results. Not checked: a real graphics card.

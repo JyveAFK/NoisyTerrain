@@ -203,6 +203,7 @@ var _batch_logged: int = -1
 var _tree_model: Mesh
 var _tree_card: Mesh
 var _tree_quick_skip: bool = true # Skip dry tree squares by their centre (not with your own tree_moisture()).
+var _tree_stride: int = 16 # Floats per tree in the tree buffer: transform, then custom data.
 var _tree_ground: Dictionary = {} # Ground colours read from the tree (ImpostorTestTrees.ground_colours()).
 var _tree_card_material: ShaderMaterial
 var _tree_impostor: TreeImpostor
@@ -232,6 +233,11 @@ func _ready() -> void:
 		tree_detail_boost = 0
 	if use_threads and (OS.has_feature("nothreads") or (OS.has_feature("web") and not OS.has_feature("threads"))):
 		use_threads = false
+	if is_compatibility_renderer():
+		# Godot 4.8's Compatibility renderer leaves stray data in the instance colours of a MultiMesh
+		# that has custom data but no colours, and multiplies vertex colours by it (rainbow trees).
+		# So each tree gets a white colour there, between its transform and custom data.
+		_tree_stride = 20
 	print("[NoiseTerrain] renderer: %s, profile: %s, cell building: %s" % [
 		"Compatibility" if is_compatibility_renderer() else "Forward+ / Mobile",
 		"light" if light else "full",
@@ -1008,6 +1014,7 @@ func _fresh_rank(key: Vector3i) -> float:
 func _tree_instance(r: Dictionary, mesh: Mesh, material: Material, shadows: bool) -> MultiMeshInstance3D:
 	var multi: MultiMesh = MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = _tree_stride == 20 # Set in _ready().
 	multi.use_custom_data = true
 	multi.mesh = mesh
 	multi.instance_count = r.tree_count
@@ -1162,7 +1169,7 @@ func _build(key: Vector3i) -> void:
 		var t: int = tree_grid << (tree_level - key.x)
 		var fine_size: float = s.cell_size / float(1 << max_lod) / float(tree_grid)
 		var square: float = s.cell_size / float(1 << tree_level) / float(tree_grid)
-		tree_buffer.resize(t * t * 16)
+		tree_buffer.resize(t * t * _tree_stride)
 		for tj: int in t:
 			for ti: int in t:
 				var gx: int = key.y * t + ti
@@ -1229,7 +1236,7 @@ func _build(key: Vector3i) -> void:
 				var angle: float = TAU * _hash(fx, fz, 16)
 				var cs: float = cos(angle) * scale
 				var sn: float = sin(angle) * scale
-				var b: int = tree_count * 16
+				var b: int = tree_count * _tree_stride
 				tree_buffer[b] = cs
 				tree_buffer[b + 1] = 0.0
 				tree_buffer[b + 2] = sn
@@ -1242,17 +1249,21 @@ func _build(key: Vector3i) -> void:
 				tree_buffer[b + 9] = 0.0
 				tree_buffer[b + 10] = cs
 				tree_buffer[b + 11] = wz - oz
-				tree_buffer[b + 12] = rank
-				tree_buffer[b + 13] = _hash(fx, fz, 17) # Tint.
-				tree_buffer[b + 14] = 0.0
-				tree_buffer[b + 15] = 0.0
+				if _tree_stride == 20: # White, see _ready().
+					for i: int in range(12, 16):
+						tree_buffer[b + i] = 1.0
+				var custom: int = b + _tree_stride - 4 # Custom data comes last.
+				tree_buffer[custom] = rank
+				tree_buffer[custom + 1] = _hash(fx, fz, 17) # Tint.
+				tree_buffer[custom + 2] = 0.0
+				tree_buffer[custom + 3] = 0.0
 				if swap_style == SwapStyle.EASE: # How far to move to sit on coarser ground.
 					for d: int in range(1, mini(key.x, 2) + 1):
-						tree_buffer[b + 13 + d] = _coarse_ground(heights, gw, n, d, u, w) - h
+						tree_buffer[custom + 1 + d] = _coarse_ground(heights, gw, n, d, u, w) - h
 					if key.x == 1:
-						tree_buffer[b + 15] = tree_buffer[b + 14]
+						tree_buffer[custom + 3] = tree_buffer[custom + 2]
 				tree_count += 1
-		tree_buffer.resize(tree_count * 16)
+		tree_buffer.resize(tree_count * _tree_stride)
 
 	var result: Dictionary = {
 		"key": key, "mesh": mesh, "x": ox, "z": oz, "size": size,
