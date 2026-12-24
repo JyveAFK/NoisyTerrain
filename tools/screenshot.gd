@@ -5,7 +5,8 @@ extends SceneTree
 ## "--clouds=off" and "--cloudheight=1500" test the cloud controls.
 ## "--view=name:x:y:z:pitch:yaw" renders your own views instead (repeatable).
 ## "--impostor=0..4" picks the distant tree cards (0 flat card, 3 bands, 4 triangles).
-## "--tree-preset=0..3" and "--tree-draw=0..2" pick the built-in tree and how trees are drawn.
+## "--tree-preset=0..6" and "--tree-draw=0..2" pick the built-in tree and how trees are drawn.
+## "--tree-mix" mixes tall trees, small trees and shrubs in with it.
 ## "--fields" adds farm fields with hedgerows and stone walls.
 ## "--hemisphere-trees" swaps in a few-sided hemisphere with its own material as tree_mesh.
 
@@ -71,13 +72,21 @@ func _run() -> void:
 			terrain.impostor_layout = int(a.trim_prefix("--impostor=")) as NoiseTerrain.ImpostorLayout
 			tag += "_impostor" + a.trim_prefix("--impostor=")
 		if a.begins_with("--tree-preset="):
-			# 0 conifer, 1 palm, 2 broadleaf, 3 tall pine.
+			# 0 conifer, 1 palm, 2 broadleaf, 3 tall pine, 4 tall broadleaf, 5 small tree, 6 shrub.
 			terrain.tree_preset = int(a.trim_prefix("--tree-preset=")) as NoiseTerrain.TreePreset
 			tag += "_tree" + a.trim_prefix("--tree-preset=")
 		if a.begins_with("--tree-draw="):
 			# 0 models then cards, 1 models only, 2 cards only.
 			terrain.tree_draw = int(a.trim_prefix("--tree-draw=")) as NoiseTerrain.TreeDraw
 			tag += "_draw" + a.trim_prefix("--tree-draw=")
+		if a == "--tree-mix":
+			for kind: Array in [[NoiseTerrain.TreePreset.TALL_BROADLEAF, 0.2, 21.0], [NoiseTerrain.TreePreset.SMALL_TREE, 0.25, 7.0], [NoiseTerrain.TreePreset.SHRUB, 0.25, 2.5]]:
+				var more: NoiseTerrainTree = NoiseTerrainTree.new()
+				more.preset = kind[0]
+				more.share = kind[1]
+				more.height = kind[2]
+				terrain.tree_mix.append(more)
+			tag += "_mix"
 		if a == "--fields":
 			terrain.fields = NoiseTerrainFields.new()
 			tag += "_fields"

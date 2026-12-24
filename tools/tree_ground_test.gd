@@ -61,7 +61,7 @@ func _make_terrain(settings: NoiseTerrainSettings) -> NoiseTerrain:
 	await settings.prepare()
 	terrain._indices = NoiseTerrain._make_indices(terrain.cell_resolution)
 	terrain.terrain_material = ShaderMaterial.new()
-	terrain._tree_model = terrain._prepare_tree_model(ImpostorTestTrees.preset(0))
+	terrain._list_tree_kinds()
 	terrain._setup_tree_fades()
 	return terrain
 
