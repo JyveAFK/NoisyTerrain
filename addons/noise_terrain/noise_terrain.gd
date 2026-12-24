@@ -145,6 +145,11 @@ signal stage_started(step: int, total: int, title: String)
 ## Can be changed while running. For the look only: it makes no real difference to speed.
 @export_range(-1.0, 1000.0, 1.0, "or_greater") var tree_shade_near: float = -1.0
 
+@export_group("Fields")
+## A patchwork of farm fields, with hedgerows and stone walls on some of the borders. Empty = none.
+## Where they are is up to field_cover() in the settings. Set it before the terrain starts.
+@export var fields: NoiseTerrainFields
+
 @export_group("Tree impostors")
 ## Distant trees as octahedral impostors baked from the tree model at start-up: views x views
 ## views over the upper hemisphere, each drawn on a card cut to that view's silhouette (see
@@ -240,6 +245,8 @@ var _tree_ground: Dictionary = {} # Ground colours read from the tree (ImpostorT
 var _tree_card_material: ShaderMaterial
 var _tree_impostor: TreeImpostor
 var _tree_materials: Array[ShaderMaterial] = [] # Card and every model surface: all get the fade values.
+var _field_material: ShaderMaterial # Hedges and walls; null without fields.
+var _field_lod: int = 100 # The coarsest cell level with hedges and walls.
 var _water_node: MeshInstance3D
 var _tree_top_lod: int = 0 # The coarsest cell level that gets trees.
 var _tree_top_level: int = 0 # The tree level those cells hold (_tree_top_lod + boost).
@@ -529,6 +536,8 @@ func _shift_origin(follow: Node3D) -> void:
 
 func _push_origin() -> void:
 	terrain_material.set_shader_parameter("world_origin", Vector2(_origin_x, _origin_z))
+	if _field_material != null:
+		_field_material.set_shader_parameter("world_origin", Vector2(_origin_x, _origin_z))
 	if water_material != null:
 		water_material.set_shader_parameter("origin_wrap", Vector2(fposmod(_origin_x, 1024.0), fposmod(_origin_z, 1024.0)))
 
@@ -1103,11 +1112,18 @@ func _add_cell(r: Dictionary) -> void:
 		cell.add_child(_tree_instance(r, _tree_card, _tree_card_material, false))
 		if _cell_has_models(r.size):
 			cell.add_child(_tree_instance(r, _tree_model, null, tree_shadows)) # Materials are on the mesh.
+	var edge_bytes: int = 0
+	if r.edge_mesh != null:
+		var edges: MeshInstance3D = MeshInstance3D.new()
+		edges.mesh = r.edge_mesh
+		edges.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if fields.shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cell.add_child(edges)
+		edge_bytes = r.edge_mesh.surface_get_array_len(0) * 28 + r.edge_mesh.surface_get_array_index_len(0) * 2
 	# Estimated GPU memory: vertex (position, normal, colour, edge stitching), 16-bit indices, tree instances
 	# (cards everywhere, models as well in close cells).
 	var trees_bytes: int = r.tree_count * 64 * (2 if _cell_has_models(r.size) else 1)
 	var vertex_bytes: int = 68 if swap_style == SwapStyle.EASE else 52
-	cell.set_meta("bytes", r.vertex_count * vertex_bytes + _indices.size() * 2 + trees_bytes)
+	cell.set_meta("bytes", r.vertex_count * vertex_bytes + _indices.size() * 2 + trees_bytes + edge_bytes)
 	add_child(cell)
 	_nodes[r.key] = cell
 
@@ -1193,6 +1209,7 @@ func _build(key: Vector3i) -> void:
 	vertices.resize(main + 4 * vw)
 	normals.resize(main + 4 * vw)
 	colours.resize(main + 4 * vw)
+	var own_fields: NoiseTerrainFields = fields.thread_copy() if fields != null else null
 	var low: float = INF
 	var high: float = -INF
 	var driest: float = INF
@@ -1209,7 +1226,8 @@ func _build(key: Vector3i) -> void:
 			var v: int = j * vw + i
 			vertices[v] = Vector3(float(i) * step, h, float(j) * step)
 			normals[v] = normal
-			colours[v] = Color(moist, forest, s.ground_extra(vx, wz), 1.0)
+			var farmed: float = s.field_cover(vx, wz, h, normal.y) if own_fields != null else 1.0
+			colours[v] = Color(moist, forest, s.ground_extra(vx, wz), farmed)
 			low = minf(low, h)
 			high = maxf(high, h)
 			driest = minf(driest, moist)
@@ -1424,6 +1442,15 @@ func _build(key: Vector3i) -> void:
 				for e: int in 4:
 					edge_id[main + e * vw + k].y = edge_id[_edge_vertex(e, k, n)].y
 
+	var edge_mesh: ArrayMesh = null
+	if own_fields != null and key.x >= _field_lod:
+		var edge_arrays: Array = own_fields.build_edges(s, Vector2(ox, oz), size,
+				func(x: float, z: float) -> float: return _drawn_height(heights, gw, n, x / step, z / step))
+		if not edge_arrays.is_empty():
+			edge_mesh = ArrayMesh.new()
+			edge_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, edge_arrays)
+			edge_mesh.surface_set_material(0, _field_material)
+
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -1446,7 +1473,7 @@ func _build(key: Vector3i) -> void:
 
 	var result: Dictionary = {
 		"key": key, "mesh": mesh, "x": ox, "z": oz, "size": size,
-		"tree_buffer": tree_buffer, "tree_count": tree_count, "vertex_count": vertices.size(),
+		"tree_buffer": tree_buffer, "tree_count": tree_count, "vertex_count": vertices.size(), "edge_mesh": edge_mesh,
 	}
 	_mutex.lock()
 	_results.append(result)
@@ -1532,6 +1559,17 @@ func _coarser_shapes(s: NoiseTerrainSettings, key: Vector3i, heights: PackedFloa
 			for d: int in 4:
 				looks[(vw * vw + e * vw + k) * 4 + d] = looks[src * 4 + d]
 	return looks
+
+
+## Ground height of a cell as it is drawn, at (u, w) counted in its squares. Reaches one square past its edges,
+## where the cells next door of the same size have the same heights.
+static func _drawn_height(heights: PackedFloat32Array, gw: int, n: int, u: float, w: float) -> float:
+	var i: int = clampi(floori(u), -1, n)
+	var j: int = clampi(floori(w), -1, n)
+	var g: int = (j + 1) * gw + i + 1
+	var tx: float = u - float(i)
+	var tz: float = w - float(j)
+	return lerpf(lerpf(heights[g], heights[g + 1], tx), lerpf(heights[g + gw], heights[g + gw + 1], tx), tz)
 
 
 ## Ground height of the cell d levels coarser at (u, w), counted in this cell's squares.
@@ -1684,10 +1722,41 @@ func _make_materials() -> void:
 		water_material = ShaderMaterial.new()
 		water_material.shader = load(_SHADERS + "water.gdshader")
 		water_material.set_shader_parameter("wave_normal", bumps)
+	_setup_fields(grey)
 	_tree_card_material = ShaderMaterial.new()
 	_tree_card_material.shader = load(_SHADERS + "tree_billboard.gdshader")
 	_tree_materials = [_tree_card_material]
 	_push_origin()
+
+
+## Colours the fields and gets the hedges and walls ready. Cells hold those out to where they have faded out.
+func _setup_fields(noise: Texture2D) -> void:
+	if fields == null:
+		return
+	fields.apply_to(terrain_material)
+	_field_material = ShaderMaterial.new()
+	_field_material.shader = load(_SHADERS + "field_edge.gdshader")
+	_field_material.set_shader_parameter("detail_noise", noise)
+	_field_material.set_shader_parameter("hedge_color", fields.hedge_color)
+	_field_material.set_shader_parameter("wall_color", fields.wall_color)
+	# A cell shows until its parent takes over, never nearer than the parent's size x lod_distance.
+	# (0.9 leaves room for the cell picker only re-checking every so often.)
+	_field_lod = max_lod
+	while _field_lod > 0 and _fields_reach() < fields.model_distance:
+		_field_lod -= 1
+	var end: float = minf(fields.model_distance, _fields_reach())
+	_field_material.set_shader_parameter("edge_fade", Vector2(end * 0.7, end))
+	print("[NoiseTerrain] fields: hedges on %.0f%% of borders, walls on %.0f%%, drawn to %.0f m" % [
+		fields.hedge_chance * 100.0, fields.wall_chance * 100.0, end])
+
+
+func _fields_reach() -> float:
+	return settings.cell_size / float(1 << _field_lod) * 2.0 * lod_distance * 0.9
+
+
+## The material of the hedges and walls, or null without fields. NoiseTerrainSky gives it the clouds.
+func get_field_material() -> ShaderMaterial:
+	return _field_material
 
 
 ## True when a land recipe's script has its own tree_moisture() (a script's method list holds
@@ -1812,6 +1881,8 @@ func _make_water() -> void:
 func _fade_materials() -> Array[ShaderMaterial]:
 	var out: Array[ShaderMaterial] = _tree_materials.duplicate()
 	out.append(terrain_material)
+	if _field_material != null:
+		out.append(_field_material)
 	return out
 
 

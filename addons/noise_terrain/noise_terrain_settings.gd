@@ -187,6 +187,17 @@ func ground_extra(_x: float, _z: float) -> float:
 	return 0.0
 
 
+## Whether there are farm fields here, 0 to 1, for a NoiseTerrain with `fields` set. Hedges and walls stand
+## where it is over 0.5, and it is stored per terrain vertex (COLOR.a) for the ground's colour. By default: low,
+## gentle grassland between the dry land and the woods. Override it to keep fields off your roads, say.
+## h is the ground's height, normal_y how level it is (1 = flat). Safe on any thread after prepare().
+func field_cover(x: float, z: float, h: float, normal_y: float) -> float:
+	var moist: float = moisture(x, z)
+	return smoothstep(0.38, 0.44, moist) * smoothstep(0.54, 0.50, moist) \
+			* smoothstep(sea_level + 6.0, sea_level + 12.0, h) * smoothstep(tree_line * 0.4, tree_line * 0.3, h) \
+			* smoothstep(0.955, 0.975, normal_y)
+
+
 ## Ground height in metres at a world position. Safe on any thread after prepare().
 func height(x: float, z: float) -> float:
 	var h: float = _noise_height(x, z)

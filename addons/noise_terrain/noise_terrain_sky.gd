@@ -90,6 +90,8 @@ func _process(_delta: float) -> void:
 		apply()
 	if sun != null and terrain != null and terrain.terrain_material != null:
 		terrain.terrain_material.set_shader_parameter("sun_direction", sun.global_transform.basis.z)
+		if terrain.get_field_material() != null:
+			terrain.get_field_material().set_shader_parameter("sun_direction", sun.global_transform.basis.z)
 		var reach: float = sun.directional_shadow_max_distance if sun.shadow_enabled and sun.is_visible_in_tree() else 0.0
 		terrain.set_tree_shadow_range(reach * sun.directional_shadow_fade_start, reach)
 
@@ -122,6 +124,9 @@ func apply() -> void:
 	if terrain != null and terrain.terrain_material != null:
 		targets.append(terrain.terrain_material)
 		terrain.terrain_material.set_shader_parameter("cloud_shadow_strength", cloud_shadow_strength)
+		if terrain.get_field_material() != null:
+			targets.append(terrain.get_field_material())
+			terrain.get_field_material().set_shader_parameter("cloud_shadow_strength", cloud_shadow_strength)
 	var origin: Vector2 = terrain.get_origin() if terrain != null else Vector2.ZERO
 	for m: ShaderMaterial in targets:
 		m.set_shader_parameter("clouds_enabled", clouds_enabled)

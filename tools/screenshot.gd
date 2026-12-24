@@ -6,6 +6,7 @@ extends SceneTree
 ## "--view=name:x:y:z:pitch:yaw" renders your own views instead (repeatable).
 ## "--impostor=0..4" picks the distant tree cards (0 flat card, 3 bands, 4 triangles).
 ## "--tree-preset=0..3" and "--tree-draw=0..2" pick the built-in tree and how trees are drawn.
+## "--fields" adds farm fields with hedgerows and stone walls.
 ## "--hemisphere-trees" swaps in a few-sided hemisphere with its own material as tree_mesh.
 
 var shots: Array = [
@@ -77,6 +78,9 @@ func _run() -> void:
 			# 0 models then cards, 1 models only, 2 cards only.
 			terrain.tree_draw = int(a.trim_prefix("--tree-draw=")) as NoiseTerrain.TreeDraw
 			tag += "_draw" + a.trim_prefix("--tree-draw=")
+		if a == "--fields":
+			terrain.fields = NoiseTerrainFields.new()
+			tag += "_fields"
 		if a == "--no-normals":
 			terrain.impostor_normal_map = false
 			tag += "_flatlit"
