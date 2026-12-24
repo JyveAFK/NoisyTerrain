@@ -161,7 +161,7 @@ func _fly(fps: int) -> void:
 			late += 1
 	times.sort()
 	print("target %-3s  late frames %5.1f%%   median %5.1f ms   99%% under %5.1f ms   worst %5.1f ms   builders %.1f   cells built %d" % [
-		str(fps) if fps > 0 else "off", 100.0 * late / times.size(), times[times.size() / 2], times[int(times.size() * 0.99)],
+		str(fps) if fps > 0 else "off", 100.0 * late / times.size(), times[floori(times.size() * 0.5)], times[int(times.size() * 0.99)],
 		times[-1], builders / times.size(), terrain.get_build_count() - built])
 	terrain.queue_free()
 	target.queue_free()

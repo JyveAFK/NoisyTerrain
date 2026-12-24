@@ -41,10 +41,12 @@ Hooks for a subclass of `NoiseTerrainSettings` (a game's own world shape), besid
 
 - The world is a grid of big cells (`cell_size`, 4096 m). A cell splits into four as you get
   near, up to `max_lod` times (smallest 128 m). Every cell has the same triangle count.
-- Old cells stay until their replacements are built, so there are no holes or double draws.
+- Old cells stay until their replacements are built, so there are no holes or double draws. A big
+  cell without trees gives way piece by piece, down to a sixteenth of its width, so what is ready near
+  you shows at once. A cell with trees goes all at once.
 - Big cells are always built first as a safety net. If you outrun the builders you see
   coarse ground, never a gap.
-- Edges are stitched: where a cell meets a coarser one, the terrain shader bends its edge points onto the coarser cell's edge (per-cell `edge_drop`, up to 4 levels), so no cracks open. Skirts stay underneath as a safety net. `tools/seam_test.gd` measures it.
+- Edges are stitched: where a cell meets a coarser one, the terrain shader bends its edge points onto the coarser cell's edge (per-cell `edge_drop`, up to 8 levels, for each eighth of an edge), so no cracks open. Skirts stay underneath as a safety net. `tools/seam_test.gd` measures it.
 - A floating origin re-centres the world every `shift_distance` metres. Connect to
   `origin_shifted(offset)` to move your own nodes. `get_height(x, z)` gives ground height.
 - Progress is printed to the console (stage, cells done / total, per cent) and sent on the
@@ -83,13 +85,15 @@ still. Set `view_priority` to 1 for distance only. `tools/view_priority_test.gd`
 the demo world, the ground 500 m ahead now has its finest cell after 164 of 373 cells instead
 of 293.
 
-**Stand-in cells (the area around you first).** A big cell only switches to its smaller cells
-once every one of them is ready, so there are never gaps. On a first build that would mean
-waiting for the whole 4 km cell before anything near you sharpens. So after the big cells it
-builds a layer of middle-sized stand-ins, `stand_in_levels` levels above the finest (1 by
-default, 0 turns them off). The big cell steps aside for those, then the ground under and
-ahead of you sharpens stand-in by stand-in, nearest first, and works outwards. In the glider
-game the launch area was shown at 15.6 s instead of only when everything was done (about 23 s).
+Cells that bring trees come before bare ones, and before cells that only sharpen land where trees
+show already. The pieces of a big cell are finished one at a time, as each can only give way once
+everything in it is ready.
+
+**Stand-in cells (the area around you first).** Where only much coarser land shows, a layer of
+middle-sized stand-ins is built first, `stand_in_levels` levels above the finest (1 by default, 0
+turns them off). The ground under and ahead of you then sharpens stand-in by stand-in, nearest
+first, and works outwards. `tools/tree_wait_test.gd` checks it: after a jump to new land, all
+the land up to 2 km ahead can show its trees with 239 of 376 cells still waiting (it was 113).
 
 ## Holding the frame rate
 

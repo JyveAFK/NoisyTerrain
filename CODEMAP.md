@@ -8,6 +8,10 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 - `NoiseTerrain` (node) follows a target or the camera, picks cells by distance, builds them on
   worker threads, then shows, hides and caches them. It also places trees and moves the world
   back (floating origin).
+- What is drawn is planned square by square (`_resolve()`, `_plan()`): `_cover` says which cell is drawn in each square. A big,
+  bare cell is drawn only in the pieces where smaller ones are still missing (`_draw_pieces()`), so near land and its trees show
+  early. Cells with trees are never cut. To see whether land is drawn somewhere, a cell's `visible` is not enough: see
+  `tools/cover_check.gd`.
 - Every height and moisture value comes from `NoiseTerrainSettings`, which blends in any
   `NoiseTerrainCellOverride` cells.
 - `NoiseTerrainSky` sends the cloud values to your sky material and to the terrain material, so the
@@ -62,13 +66,15 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 | `cache_test.gd` | Cells kept and reused, memory limit |
 | `standin_test.gd` | Coarse cells shown while finer ones build |
 | `view_priority_test.gd` | Cells ahead are built first |
-| `seam_test.gd` | Cracks between detail levels |
-| `swap_test.gd` | Ground jumps, cracks and holes while cells swap, INSTANT against EASE |
+| `tree_wait_test.gd` | Trees near you show early while new land is built, with none missing or drawn twice meanwhile |
+| `cover_check.gd` | Not a test: finds land drawn twice or not at all, for the tests that need it |
+| `seam_test.gd` | Cracks between detail levels, once all is built |
+| `swap_test.gd` | Ground jumps, cracks and holes while cells swap, INSTANT against EASE, then all three styles with cells arriving late. `--only=EASE` for one part |
 | `tree_pop_test.gd`, `tree_subset_test.gd`, `tree_coverage.gd` | Popping, same trees at every level, density |
 | `tree_ground_test.gd` | Hedgerows from `tree_moisture()`, ground colours read from trees |
 | `impostor_bench.gd`, `impostor_lab_shots.gd`, `screenshot.gd` | Shading cost, lab shots, demo shots (need a display) |
 
-Only `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
+Only `tree_wait_test.gd`, `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
 
 ## Using it in another project
 
@@ -85,11 +91,11 @@ there too.
 ## Where to start for common jobs
 
 - **Hills, lakes, climate, your own world shape:** `noise_terrain_settings.gd` (subclass it).
-- **Holes, pop-in, build order, memory:** `_select()`, `_resolve()`, `_sort_queue()` and
-  `_trim_cache()` in `noise_terrain.gd`, then `stream_test.gd` and `cache_test.gd`.
+- **Holes, pop-in, build order, memory:** `_select()`, `_resolve()`, `_plan()`, `_sort_queue()` and
+  `_trim_cache()` in `noise_terrain.gd`, then `stream_test.gd`, `tree_wait_test.gd` and `cache_test.gd`.
 - **Judder while cells load:** `noise_terrain_pacer.gd`, `_pace()`, `_start_jobs()` and `_collect()` in
   `noise_terrain.gd`, then `frame_rate_test.gd`.
-- **Cracks between cells:** `_build()`, `_update_edge_drops()` and `terrain.gdshader`, then `seam_test.gd`.
+- **Cracks between cells:** `_build()`, `_update_edge_drops()` and `terrain.gdshader`, then `seam_test.gd` and `swap_test.gd`.
 - **Ground popping when detail changes:** `noise_terrain_swap.gd` and `_coarser_shapes()` in `noise_terrain.gd`, then `swap_test.gd`.
 - **Tree placement:** `_build()`. **Tree fades:** `_setup_tree_fades()` and `tree_fade.gdshaderinc`, then
   the tree tests.

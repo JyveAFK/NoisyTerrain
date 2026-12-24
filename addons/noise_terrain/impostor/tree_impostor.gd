@@ -94,6 +94,7 @@ func apply(material: ShaderMaterial, layout: int, blend: bool) -> void:
 func shading_cost(heights_px: Array) -> Array:
 	var out: Array = []
 	var frames: int = frame_count()
+	@warning_ignore("integer_division")
 	var step: int = maxi(1, frames / 16)
 	var samples: int = 0
 	var opaque_sum: float = 0.0

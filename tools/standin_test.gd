@@ -10,6 +10,8 @@ extends SceneTree
 ## Run: godot --headless --path . -s tools/standin_test.gd [-- --cache-mb=10] [--lag]
 ## --lag: no threads, about one cell built per frame (deterministic build lag).
 
+const Cover: GDScript = preload("res://tools/cover_check.gd")
+
 var terrain: NoiseTerrain
 
 
@@ -79,13 +81,11 @@ func _run() -> void:
 		# Cover check at random points within 6 km.
 		for n: int in 60:
 			var p: Vector2 = Vector2(at.x, at.z) + Vector2(rng.randf_range(-6000, 6000), rng.randf_range(-6000, 6000))
-			var shown: int = 0
+			var shown: int = Cover.cells_at(terrain, p.x, p.y).size()
 			var any_built: bool = false
 			for level: int in terrain.max_lod + 1:
 				var size: float = terrain.settings.cell_size / float(1 << level)
 				var key: Vector3i = Vector3i(level, floori(p.x / size), floori(p.y / size))
-				if terrain._nodes.has(key) and terrain._nodes[key].visible:
-					shown += 1
 				if _built(key):
 					any_built = true
 			if shown > 1:

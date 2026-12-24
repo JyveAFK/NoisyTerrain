@@ -1,7 +1,10 @@
 extends SceneTree
 ## Flies a target across the world with no display and checks the streaming rules:
-## no cell is ever drawn on top of another, the floating origin keeps heights in step,
+## no land is ever missing or drawn twice, the floating origin keeps heights in step,
 ## and the same seed gives the same ground. Run: godot --headless --path . -s tools/stream_test.gd
+
+
+const Cover: GDScript = preload("res://tools/cover_check.gd")
 
 
 func _init() -> void:
@@ -26,6 +29,8 @@ func _run() -> void:
 	var world: Vector3 = terrain.to_world(target.global_position)
 	var h0: float = terrain.settings.height(world.x + 777.0, world.z - 333.0)
 	var doubles: int = 0
+	var holes: int = 0
+	var in_part: int = 0
 	var gaps: int = 0
 	var frames: int = 0
 	var shifts: Array = [0]
@@ -41,23 +46,13 @@ func _run() -> void:
 		wx += speed
 		await create_timer(0.0166).timeout # Real time, so the worker threads get a fair 60 fps.
 		frames += 1
-		for key: Vector3i in terrain._nodes:
-			if not terrain._nodes[key].visible:
-				continue
-			var k: Vector3i = key
-			while k.x > 0:
-				k = NoiseTerrain._parent(k)
-				if terrain._nodes.has(k) and terrain._nodes[k].visible:
-					doubles += 1
-		# The cell under the target must always be drawn by something.
+		var faults: Vector3i = Cover.find_faults(terrain)
+		doubles += faults.x
+		holes += faults.y
+		in_part += faults.z
+		# The land under the target must always be drawn by something.
 		var w: Vector3 = terrain.to_world(target.global_position)
-		var covered: bool = false
-		for key: Vector3i in terrain._nodes:
-			if terrain._nodes[key].visible:
-				var size: float = terrain.settings.cell_size / float(1 << key.x)
-				if w.x >= key.y * size and w.x < (key.y + 1) * size and w.z >= key.z * size and w.z < (key.z + 1) * size:
-					covered = true
-					break
+		var covered: bool = Cover.cell_at(terrain, w.x, w.z).x >= 0
 		if not covered:
 			gaps += 1
 			if gaps <= 3:
@@ -69,11 +64,12 @@ func _run() -> void:
 						"V" if terrain._nodes.has(key) and terrain._nodes[key].visible else "-",
 						"D" if terrain._desired.has(key) else "-", "R" if terrain._running.has(key) else "-"]
 				print(line)
-	var w: Vector3 = terrain.to_world(target.global_position)
+	var last: Vector3 = terrain.to_world(target.global_position)
 	print("flew to world (%.0f, %.0f) in %d frames, origin shifts %d, scene position (%.0f, %.0f)" % [
-		w.x, w.z, frames, shifts[0], target.global_position.x, target.global_position.z])
-	print("cells drawn twice: %d   frames with no ground under the target: %d" % [doubles, gaps])
-	print("world x matches distance flown: ", is_equal_approx(w.x, wx))
+		last.x, last.z, frames, shifts[0], target.global_position.x, target.global_position.z])
+	print("squares drawn twice: %d   big cells with a hole: %d   frames with no ground under the target: %d" % [doubles, holes, gaps])
+	print("cells drawn in part, on average: %.1f" % (float(in_part) / float(frames)))
+	print("world x matches distance flown: ", is_equal_approx(last.x, wx))
 	var after: float = terrain.get_height(777.0 - terrain.get_origin().x, -333.0 - terrain.get_origin().y)
 	print("height at a fixed world point before/after shifts: %.3f / %.3f" % [h0, after])
 	while terrain.is_loading():

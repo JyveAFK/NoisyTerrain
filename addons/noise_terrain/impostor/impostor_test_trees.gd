@@ -264,7 +264,9 @@ static func average_colour(mesh: Mesh) -> Color:
 		var uvs: PackedVector2Array = PackedVector2Array()
 		if image != null and not image.is_empty() and arrays[Mesh.ARRAY_TEX_UV] != null:
 			uvs = arrays[Mesh.ARRAY_TEX_UV]
+		@warning_ignore("integer_division")
 		var count: int = (index.size() if not index.is_empty() else verts.size()) / 3
+		@warning_ignore("integer_division")
 		var step: int = maxi(1, count / 4000) # A few thousand triangles are plenty.
 		for t: int in range(0, count, step):
 			var i: Array = [t * 3, t * 3 + 1, t * 3 + 2]
