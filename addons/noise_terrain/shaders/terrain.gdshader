@@ -1,13 +1,14 @@
 shader_type spatial;
 // Colours the ground from height, slope and the climate values stored per vertex
 // (COLOR.r = moisture, COLOR.g = forest cover; COLOR.b is spare, see
-// NoiseTerrainSettings.ground_extra), and adds the cloud shadows.
+// NoiseTerrainSettings.ground_extra; COLOR.a = farm fields, if there are any), and adds the cloud shadows.
 // Where there is forest, the ground gets a darker forest-floor tint at every distance, and
 // takes on the canopy colour as the trees thin out with distance (see tree_fade.gdshaderinc).
 
 #include "clouds.gdshaderinc"
 #include "tree_fade.gdshaderinc"
 #include "cell_ease.gdshaderinc"
+#include "fields.gdshaderinc"
 
 uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D detail_normal : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -161,6 +162,11 @@ void fragment() {
 	vec3 sand = mix(desert_color_a, desert_color_b, n_big);
 	vec3 grass = mix(grass_dry_color, grass_lush_color, smoothstep(0.4, 0.75, moist)) * (0.8 + 0.4 * n_mid);
 	vec3 colour = mix(sand, grass, smoothstep(0.34, 0.46, moist));
+	if (fields_on) {
+		FieldLook field = field_look(xz + world_origin);
+		vec3 farmed = mix(field.ground * (0.82 + 0.36 * n_fine), field.border * (0.7 + 0.6 * n_fine), field.border_share);
+		colour = mix(colour, farmed, COLOR.a);
+	}
 	// Forest: the same weighting the trees are placed with, so tint and trees match.
 	float trees_here = pow(clamp(forest, 0.0, 1.0), 0.6);
 	colour = mix(colour, forest_floor_color * (0.75 + 0.5 * n_mid), trees_here * forest_floor_strength);

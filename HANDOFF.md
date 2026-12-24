@@ -366,3 +366,27 @@ before and after: start-up 204 of 410 / 266 of 411; jump to new land 113 of 376 
 
 Checked: every test in CODEMAP.md that covers cells, and renders in Forward+ and Compatibility with software
 rendering. Not checked: a real GPU, a web export.
+
+## Fields, hedgerows and stone walls (24 Dec 2026)
+
+`fields` on `NoiseTerrain` takes a `NoiseTerrainFields`; empty by default, and then cells are the same byte for byte
+as before. The field pattern came from NoisyRacer's `island_terrain.gdshader`, where the owner saw two faults:
+
+- **The thin dashed seam** in the middle of borders between rows: the border's edge was smoothed with `fwidth()` of a
+  position that already had the row's stagger in it. The stagger jumps at that border, so the pixel size there
+  came out as tens of metres and the border vanished. `field_look()` measures the pixel before the stagger.
+- **Borders too obvious**: now thinner, partly see-through and with neighbouring colours blended, all settings.
+
+How it works:
+
+- The layout is worked out twice, in `fields.gdshaderinc` for the ground and in `noise_terrain_fields.gd` for what stands
+  on it. The wander is made of sines, not a noise texture, so that both get the same answer. `field_test.gd` looks for the
+  numbers in the shader, but it can't run it: after a change to the maths, look at `screenshot.gd -- --fields`.
+- `build_edges()` runs in `_build()`. A border is cut into lengths of 2.5 m that belong to the cell their middle is in, so
+  cells of any size hold the same hedges. One extra mesh per cell that has any.
+- Cells down to `_field_lod` hold them; they dissolve before a coarser cell without them can show.
+- They sit on their own cell's drawn ground, so they shift with it when detail changes, and `EASE` does not ease them.
+
+Building cost, one thread, farmland everywhere, no trees: 128 m cells 5.7 / 7.0 ms, 256 m cells 6.5 / 10.2 ms (without / with
+fields), and about 270 and 1,200 triangles. Checked on Godot 4.8 with software rendering, Forward+ (in a copy of NoisyRacer) and
+Compatibility. Not checked: a real GPU. No collision, and no gates.

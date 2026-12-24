@@ -13,6 +13,7 @@ Made for Godot 4.8 (Forward+). Everything is GDScript and shaders.
 | `NoiseTerrain` | Streams the ground in cells around a target, on worker threads. Adds water and trees. |
 | `NoiseTerrainSettings` | The terrain recipe: seed, noises, curves, lakes, climate, cell overrides. |
 | `NoiseTerrainCellOverride` | Drops a height-map texture (or its own unique noise) into one cell. |
+| `NoiseTerrainFields` | Farm fields on the ground, with hedgerows and stone walls on some borders. Optional. |
 | `NoiseTerrainSky` | Cloud controls (height, on/off, coverage...) and the cloud shadows on the ground. Points at your `WorldEnvironment`; it never creates or changes the Environment. |
 
 ## How the height is made (`NoiseTerrainSettings`)
@@ -34,6 +35,7 @@ Hooks for a subclass of `NoiseTerrainSettings` (a game's own world shape), besid
   overridden). Lets trees grow where the ground colour should not say forest, such as
   hedgerows a custom terrain shader draws itself. Overriding it makes cells slower to build
   (about 3 to 5 ms each), because dry squares can no longer be skipped early.
+- **`field_cover(x, z, h, normal_y)`**: where farm fields are, see [Fields](#fields-hedgerows-and-stone-walls).
 - **`ground_extra(x, z)`**: a spare 0 to 1 value stored per terrain vertex in `COLOR.b` (0 by
   default) for a custom terrain shader to read.
 
@@ -209,6 +211,28 @@ shader materials fall back to vertex colours, with a warning.
 side view with flat lighting, so the cards carry its plain colours and get lit in the scene.
 Without a display (headless) the drawn conifer shape is used. The console says which.
 
+## Fields, hedgerows and stone walls
+
+Put a `NoiseTerrainFields` resource in `fields` on `NoiseTerrain` for a patchwork of farm fields. Empty (the
+default) = no fields, and nothing else changes. Set it before the terrain starts.
+
+- **Plain borders:** `border_width` (1.5 m) and `border_strength` (0.35; 0 = no line, 1 = fully `border_color`).
+- **Colours:** `color_a` to `color_b`, `crop_color` on `crop_share` of the fields. `color_blend` (3 m) is how gently
+  one field's colour runs into the next.
+- **Hedgerows and walls:** `hedge_chance` (0.2) and `wall_chance` (0.1) are the shares of borders that have one; 0
+  turns them off. Each has a height, width and colour. They are models out to `model_distance` (750 m), then a line
+  on the ground. They have no collision.
+- **Layout:** `size`, `turn_degrees` and `wander` (how far borders stray from straight).
+
+**Where fields are** is up to `field_cover()` in the settings: by default low, gentle grassland. Override it to keep
+hedges off your roads. Hedges and walls stand where it is over 0.5.
+
+**With a terrain shader of your own**, include `fields.gdshaderinc` and mix in what `field_look(world_xz)` returns, as
+`terrain.gdshader` does. World position is `world_pos.xz + world_origin`. `COLOR.a` holds `field_cover()`. If your shader
+has a field pattern of its own, take it out, or the hedges will not stand on its borders.
+
+`tools/field_test.gd` checks them, and `tools/screenshot.gd -- --fields` shows them in the demo world.
+
 ## Tree impostors
 
 Distant trees can be octahedral impostors instead of one flat side-view card. At start-up the
@@ -284,6 +308,7 @@ To try it on desktop: `godot --rendering-method gl_compatibility --path .`
   cracks and holes while it eases (run with `--fixed-fps 60`).
 - `tools/tree_subset_test.gd` checks coarse cells hold exactly a subset of the finer cells' trees.
 - `tools/tree_ground_test.gd` checks hedgerows from `tree_moisture()`, the ground colours read from trees and the shade under them.
+- `tools/field_test.gd` checks fields, hedges and walls.
 - `tools/tree_coverage.gd` measures tree coverage by distance, to compare density settings.
 - `tools/cache_test.gd`: round trip reuse, keep distance and memory limit (`-- --cache-mb=10`),
   hover flicker at a split boundary, floating origin with kept cells.
