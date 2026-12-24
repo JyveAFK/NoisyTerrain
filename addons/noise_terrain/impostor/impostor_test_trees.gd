@@ -4,7 +4,7 @@ extends RefCounted
 ## your own: every mesh comes back 1 unit tall, base at the origin, centred, which is what
 ## NoiseTerrain.tree_mesh expects. Preset order matches NoiseTerrain.TreePreset.
 
-const PRESETS: Array[String] = ["NoiseTerrain conifer", "Palm", "Broadleaf", "Tall pine"]
+const PRESETS: Array[String] = ["NoiseTerrain conifer", "Palm", "Broadleaf", "Tall pine", "Tall broadleaf", "Small tree", "Shrub"]
 
 
 static func preset(index: int) -> Mesh:
@@ -15,6 +15,12 @@ static func preset(index: int) -> Mesh:
 			return broadleaf()
 		3:
 			return tall_pine()
+		4:
+			return tall_broadleaf()
+		5:
+			return small_tree()
+		6:
+			return shrub()
 	return NoiseTerrain._make_tree_model()
 
 
@@ -85,6 +91,54 @@ static func broadleaf() -> Mesh:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	NoiseTerrain._cone(st, 0.0, 0.45, 0.05, 0.035, 6, Color(0.33, 0.24, 0.16))
+	return _clumps(st, 7, [[0.55, 0.17, 5, 0.14], [0.72, 0.15, 5, 0.14], [0.87, 0.09, 3, 0.12], [0.97, 0.0, 1, 0.11]], Color(0.12, 0.3, 0.08), Color(0.08, 0.12, 0.0))
+
+
+## A tall broadleaf with a long bare trunk that forks under a wide crown, to stand over a road or over
+## smaller trees (about 300 triangles).
+static func tall_broadleaf() -> Mesh:
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bark: Color = Color(0.3, 0.25, 0.19)
+	NoiseTerrain._cone(st, 0.0, 0.5, 0.03, 0.02, 6, bark)
+	for i: int in 3:
+		var a: float = TAU * float(i) / 3.0 + 0.4
+		_branch(st, Vector3(0.0, 0.42, 0.0), Vector3(cos(a) * 0.16, 0.68, sin(a) * 0.16), 0.016, bark)
+	return _clumps(st, 11, [[0.6, 0.2, 4, 0.11], [0.75, 0.2, 5, 0.13], [0.88, 0.11, 3, 0.12], [0.97, 0.0, 1, 0.1]], Color(0.14, 0.27, 0.07), Color(0.1, 0.12, 0.02))
+
+
+## A small tree of a few thin stems with a loose crown from knee height up (about 200 triangles).
+static func small_tree() -> Mesh:
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bark: Color = Color(0.36, 0.29, 0.21)
+	for i: int in 3:
+		var a: float = TAU * float(i) / 3.0
+		_branch(st, Vector3(cos(a) * 0.03, 0.0, sin(a) * 0.03), Vector3(cos(a) * 0.17, 0.6, sin(a) * 0.17), 0.022, bark)
+	return _clumps(st, 23, [[0.42, 0.24, 3, 0.15], [0.63, 0.2, 4, 0.18], [0.88, 0.05, 2, 0.16]], Color(0.2, 0.36, 0.09), Color(0.1, 0.14, 0.03))
+
+
+## A shrub: leaves down to the ground, wider than it is tall (about 140 triangles).
+static func shrub() -> Mesh:
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	return _clumps(st, 31, [[0.3, 0.42, 4, 0.4], [0.62, 0.16, 3, 0.42]], Color(0.12, 0.25, 0.07), Color(0.09, 0.12, 0.02))
+
+
+## A thin straight stem from one point to another.
+static func _branch(st: SurfaceTool, from: Vector3, to: Vector3, radius: float, colour: Color) -> void:
+	st.set_color(colour)
+	for i: int in 4:
+		var a0: float = TAU * float(i) / 4.0
+		var a1: float = TAU * float(i + 1) / 4.0
+		var side0: Vector3 = Vector3(cos(a0), 0.0, sin(a0)) * radius
+		var side1: Vector3 = Vector3(cos(a1), 0.0, sin(a1)) * radius
+		for point: Vector3 in [from + side0, from + side1, to + side0 * 0.6, from + side1, to + side1 * 0.6, to + side0 * 0.6]:
+			st.add_vertex(point)
+
+
+## Adds rings of low-poly leaf clumps, each [height, distance out, count, size], and finishes the tree.
+static func _clumps(st: SurfaceTool, random_seed: int, rings: Array, leaf: Color, leaf_varies: Color) -> Mesh:
 	var t: float = (1.0 + sqrt(5.0)) * 0.5
 	var ico: Array[Vector3] = [
 		Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0),
@@ -96,9 +150,7 @@ static func broadleaf() -> Mesh:
 		3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
 	]
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = 7
-	# Rings of clumps: (height, distance out, count, size).
-	var rings: Array = [[0.55, 0.17, 5, 0.14], [0.72, 0.15, 5, 0.14], [0.87, 0.09, 3, 0.12], [0.97, 0.0, 1, 0.11]]
+	rng.seed = random_seed
 	for ring_i: int in rings.size():
 		var ring: Array = rings[ring_i]
 		for c: int in int(ring[2]):
@@ -108,7 +160,7 @@ static func broadleaf() -> Mesh:
 			var size: float = ring[3] * rng.randf_range(0.85, 1.15) / ico[0].length()
 			var squash: Vector3 = Vector3(size, size * 0.8, size)
 			var turn: Basis = Basis(Vector3.UP, rng.randf() * TAU)
-			st.set_color(Color(0.12 + rng.randf() * 0.08, 0.3 + rng.randf() * 0.12, 0.08))
+			st.set_color(Color(leaf.r + rng.randf() * leaf_varies.r, leaf.g + rng.randf() * leaf_varies.g, leaf.b + rng.randf() * leaf_varies.b))
 			# Each face reversed (the list winds anticlockwise from outside; Godot's front is clockwise).
 			for f: int in range(0, faces.size(), 3):
 				for k: int in [0, 2, 1]:

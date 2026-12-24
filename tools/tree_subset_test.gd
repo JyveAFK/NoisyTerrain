@@ -11,8 +11,7 @@ func _run() -> void:
 	await terr.settings.prepare()
 	terr._indices = NoiseTerrain._make_indices(terr.cell_resolution)
 	terr.terrain_material = ShaderMaterial.new()
-	terr._tree_card_material = ShaderMaterial.new()
-	terr._tree_materials = [terr._tree_card_material]
+	terr._list_tree_kinds()
 	terr._setup_tree_fades()
 	var missing: int = 0
 	var checked: int = 0

@@ -13,6 +13,7 @@ Made for Godot 4.8 (Forward+). Everything is GDScript and shaders.
 | `NoiseTerrain` | Streams the ground in cells around a target, on worker threads. Adds water and trees. |
 | `NoiseTerrainSettings` | The terrain recipe: seed, noises, curves, lakes, climate, cell overrides. |
 | `NoiseTerrainCellOverride` | Drops a height-map texture (or its own unique noise) into one cell. |
+| `NoiseTerrainTree` | One more kind of tree to mix into the woods. Optional. |
 | `NoiseTerrainFields` | Farm fields on the ground, with hedgerows and stone walls on some borders. Optional. |
 | `NoiseTerrainSky` | Cloud controls (height, on/off, coverage...) and the cloud shadows on the ground. Points at your `WorldEnvironment`; it never creates or changes the Environment. |
 
@@ -214,6 +215,22 @@ shader materials fall back to vertex colours, with a warning.
 side view with flat lighting, so the cards carry its plain colours and get lit in the scene.
 Without a display (headless) the drawn conifer shape is used. The console says which.
 
+## Mixed kinds of tree
+
+Put `NoiseTerrainTree` resources in `tree_mix` on `NoiseTerrain` to grow more than one kind in the same woods, such as
+tall trees, small trees and shrubs. Empty (the default) = one kind, and nothing changes. Set it before the terrain starts.
+
+- Each has a `preset` or a `mesh` of your own, a `height`, and a `share` of all trees. The terrain's own tree is the rest.
+- There are as many trees as before, on the same spots, so small kinds make a wood look lighter.
+- New built-in trees: `TALL_BROADLEAF` (long bare trunk, about 300 triangles), `SMALL_TREE` (200) and `SHRUB` (140).
+- **Cost:** each kind bakes its own cards at start-up, and adds one or two draws to every cell with trees. Turn off a small
+  kind's `shadows` to save some.
+- Ground colours under the trees come from the terrain's own tree.
+
+**Trees you place yourself**, such as an avenue along a road: `plant_trees(kind, places, ranks)` gives a node with them, drawn
+and thinned out like the rest. They may lean. Kind 0 is the terrain's own tree, then those in `tree_mix`. Move the node
+when `origin_shifted` fires. No shade is painted under them.
+
 ## Fields, hedgerows and stone walls
 
 Put a `NoiseTerrainFields` resource in `fields` on `NoiseTerrain` for a patchwork of farm fields. Empty (the
@@ -311,6 +328,7 @@ To try it on desktop: `godot --rendering-method gl_compatibility --path .`
   cracks and holes while it eases (run with `--fixed-fps 60`).
 - `tools/tree_subset_test.gd` checks coarse cells hold exactly a subset of the finer cells' trees.
 - `tools/tree_ground_test.gd` checks hedgerows from `tree_moisture()`, the ground colours read from trees and the shade under them.
+- `tools/tree_mix_test.gd` checks mixed kinds of tree and `plant_trees()`.
 - `tools/field_test.gd` checks fields, hedges and walls.
 - `tools/tree_coverage.gd` measures tree coverage by distance, to compare density settings.
 - `tools/cache_test.gd`: round trip reuse, keep distance and memory limit (`-- --cache-mb=10`),

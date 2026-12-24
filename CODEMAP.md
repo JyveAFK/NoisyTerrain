@@ -28,11 +28,12 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 | `noise_terrain_settings.gd` | Terrain recipe: noises, curves, lakes, climate, overrides, and the `tree_moisture()` / `ground_extra()` hooks. | Cell overrides; used by the terrain |
 | `noise_terrain_cell_override.gd` | Data for one cell replaced by, or added to from, a height map. | Listed in the settings |
 | `noise_terrain_fields.gd` | Farm fields: layout, border and colour settings, and building the hedges and walls (`build_edges()`). | Terrain (`fields`), `field_cover()` in the settings; mirrors `fields.gdshaderinc` |
+| `noise_terrain_tree.gd` | One more kind of tree to mix in: model, share, height. | Listed in the terrain's `tree_mix` |
 | `noise_terrain_sky.gd` | Cloud settings and cloud shadows. Tells the terrain how far the sun's shadows reach. | Terrain, sun, WorldEnvironment |
 
 **`impostor/`** (distant trees)
 
-- `impostor_test_trees.gd` (`ImpostorTestTrees`): palm, broadleaf and tall pine, and loading your
+- `impostor_test_trees.gd` (`ImpostorTestTrees`): palm, broadleaf, tall pine, tall broadleaf, small tree and shrub, and loading your
   own tree. It also reads a tree's colours for the ground (`ground_colours()`). The terrain uses it too, not only the lab. The conifer is in `noise_terrain.gd`.
 - `tree_impostor_baker.gd` renders a tree from many views and fits the cards; it uses the
   `impostor_normal_bake*` shaders for the normal map.
@@ -75,10 +76,11 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 | `swap_test.gd` | Ground jumps, cracks and holes while cells swap, INSTANT against EASE, then all three styles with cells arriving late. `--only=EASE` for one part |
 | `tree_pop_test.gd`, `tree_subset_test.gd`, `tree_coverage.gd` | Popping, same trees at every level, density |
 | `tree_ground_test.gd` | Hedgerows from `tree_moisture()`, ground colours read from trees, shade under trees |
+| `tree_mix_test.gd` | Mixed kinds of tree: shares, heights, the same kind at every level, and trees placed by hand |
 | `field_test.gd` | Fields: hedges and walls neither lost nor doubled between cells, on the ground, only where wanted |
 | `impostor_bench.gd`, `impostor_lab_shots.gd`, `screenshot.gd` | Shading cost, lab shots, demo shots (need a display) |
 
-Only `field_test.gd`, `tree_wait_test.gd`, `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
+Only `field_test.gd`, `tree_mix_test.gd`, `tree_wait_test.gd`, `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
 
 ## Using it in another project
 
@@ -101,7 +103,8 @@ there too.
   `noise_terrain.gd`, then `frame_rate_test.gd`.
 - **Cracks between cells:** `_build()`, `_update_edge_drops()` and `terrain.gdshader`, then `seam_test.gd` and `swap_test.gd`.
 - **Ground popping when detail changes:** `noise_terrain_swap.gd` and `_coarser_shapes()` in `noise_terrain.gd`, then `swap_test.gd`.
-- **Tree placement:** `_build()`. **Tree fades:** `_setup_tree_fades()` and `tree_fade.gdshaderinc`, then
+- **Tree placement:** `_build()`. **Kinds of tree:** `_list_tree_kinds()` and `_tree_kind_at()`; `plant_trees()` for trees a game places
+  itself; then `tree_mix_test.gd`. **Tree fades:** `_setup_tree_fades()` and `tree_fade.gdshaderinc`, then
   the tree tests.
 - **Ground colour under trees:** `ground_colours()` in `impostor_test_trees.gd`. **Shade under trees:** `_shade_ground()` and
   `set_tree_shadow_range()` in `noise_terrain.gd`, `tree_shade()` in `tree_fade.gdshaderinc`, then `tree_ground_test.gd`.

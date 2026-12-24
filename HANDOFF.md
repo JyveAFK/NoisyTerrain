@@ -390,3 +390,15 @@ How it works:
 Building cost, one thread, farmland everywhere, no trees: 128 m cells 5.7 / 7.0 ms, 256 m cells 6.5 / 10.2 ms (without / with
 fields), and about 270 and 1,200 triangles. Checked on Godot 4.8 with software rendering, Forward+ (in a copy of NoisyRacer) and
 Compatibility. Not checked: a real GPU. No collision, and no gates.
+
+## Mixed kinds of tree (24 Dec 2026)
+
+`tree_mix` on `NoiseTerrain` takes `NoiseTerrainTree` resources. `_tree_kinds` holds each kind's model, card and material (0 is
+the terrain's own tree); this replaced `_tree_model`, `_tree_card`, `_tree_card_material` and `_tree_impostor`.
+
+- A tree's kind is a dice roll on its spot of the finest grid, as its size and turn are, so it is the same at every level.
+- `_build()` still fills one buffer; `_sort_by_kind()` splits it, and `_add_cell()` makes a card (and model) MultiMesh for each kind.
+- With `tree_mix` empty, 120 cells at levels 2 to 5 (146,254 trees) are the same byte for byte as before.
+- `plant_trees()` uses the same materials, so those trees get the same distances and dissolves.
+
+Checked on Godot 4.8 with software rendering. Not checked: a real GPU, a web export.
