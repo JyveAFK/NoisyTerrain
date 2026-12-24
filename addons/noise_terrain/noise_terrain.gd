@@ -140,6 +140,10 @@ signal stage_started(step: int, total: int, title: String)
 ## Metres away at which it has faded out. Further out the ground's points are wider apart, so patches
 ## get softer, and more cells have to work it out as they are built.
 @export_range(50.0, 4000.0) var tree_shade_distance: float = 1500.0
+## Metres in front of the camera from which the shade shows. -1 = where the sun's real shadows end, so the
+## ground is never darkened twice. 0 = always there, with real shadows on top of it (darker close by).
+## Can be changed while running. For the look only: it makes no real difference to speed.
+@export_range(-1.0, 1000.0, 1.0, "or_greater") var tree_shade_near: float = -1.0
 
 @export_group("Tree impostors")
 ## Distant trees as octahedral impostors baked from the tree model at start-up: views x views
@@ -1716,11 +1720,15 @@ static func _shade_ground(shades: PackedVector2Array, x: float, z: float, reach:
 ## Tells the shade under trees where real tree shadows fade out, in metres in front of the camera, so
 ## that one takes over from the other. 0, 0 = there are none: shade from right up close.
 ## NoiseTerrainSky calls this for its sun; call it yourself if you don't use that node.
+## tree_shade_near, at 0 or more, is used instead of what is given here.
 func set_tree_shadow_range(from: float, to: float) -> void:
 	if _tree_fade.is_empty() or terrain_material == null:
 		return
 	# Only models cast shadows, so there are none past the last model.
 	var end: float = minf(to, _tree_fade.model_end) if tree_shadows else 0.0
+	if tree_shade_near >= 0.0:
+		end = tree_shade_near
+		from = end * 0.8
 	var range_now: Vector2 = Vector2(minf(from, end * 0.8), end) if end > 0.0 else Vector2.ZERO
 	if terrain_material.get_shader_parameter("tree_shade_from") != range_now:
 		terrain_material.set_shader_parameter("tree_shade_from", range_now)
@@ -1781,6 +1789,7 @@ func _setup_tree_fades() -> void:
 	_tree_shade_reach = (room.size.x + room.size.z) * 0.25 * tree_shade_size
 	terrain_material.set_shader_parameter("tree_shade_strength", tree_shade_strength if trees else 0.0)
 	terrain_material.set_shader_parameter("tree_shade_distance", tree_shade_distance)
+	set_tree_shadow_range(0.0, 0.0) # Until a NoiseTerrainSky, or you, says otherwise.
 	# Far forest painted on the ground matches the trees too, unless the material has its own colour.
 	if _tree_ground.has("canopy") and terrain_material.get_shader_parameter("forest_color") == null:
 		terrain_material.set_shader_parameter("forest_color", _tree_ground.canopy)

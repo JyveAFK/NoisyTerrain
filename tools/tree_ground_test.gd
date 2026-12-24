@@ -102,6 +102,11 @@ func _check_shade() -> int:
 		ok = ok and (terrain.terrain_material.get_shader_parameter("tree_shade_from") as Vector2).is_equal_approx(wanted[2])
 	terrain.set_tree_shadow_range(4000.0, 5000.0)
 	ok = ok and is_equal_approx((terrain.terrain_material.get_shader_parameter("tree_shade_from") as Vector2).y, terrain._tree_fade.model_end)
+	# With a distance of your own the sun no longer counts. 0 = always there.
+	for own: Array in [[0.0, Vector2.ZERO], [100.0, Vector2(80.0, 100.0)]]:
+		terrain.tree_shade_near = own[0]
+		terrain.set_tree_shadow_range(240.0, 300.0)
+		ok = ok and (terrain.terrain_material.get_shader_parameter("tree_shade_from") as Vector2).is_equal_approx(own[1])
 	print("shade under trees: %s" % ("ok" if ok else "WRONG"))
 	terrain.free()
 	return 0 if ok else 1
