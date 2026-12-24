@@ -30,6 +30,7 @@ uniform vec3 snow_color : source_color = vec3(0.93, 0.95, 0.98);
 varying vec3 world_pos;
 varying vec3 world_normal;
 varying float sun_shade;
+varying float under_trees; // Shade from the trees round this point.
 
 // How many levels coarser the shown cell across each edge is (z-, z+, x-, x+); set per cell
 // by NoiseTerrain. Each edge has 8 numbers of 4 bits, one for every eighth of it. Edge points move
@@ -79,6 +80,7 @@ vec4 shape_look(vec4 stored, float levels, vec4 own) {
 }
 
 void vertex() {
+	under_trees = UV.y;
 #ifdef SWAP_FADE
 	in_cell = VERTEX.xz;
 #endif
@@ -171,6 +173,7 @@ void fragment() {
 
 	float snow = smoothstep(snow_line - 200.0, snow_line + 200.0, h + (n_big - 0.5) * 500.0) * smoothstep(0.55, 0.3, slope + (n_mid - 0.5) * 0.2);
 	colour = mix(colour, snow_color, snow);
+	colour *= tree_shade(under_trees, world_pos, -VERTEX.z);
 	colour *= mix(1.0, 0.55, smoothstep(sea_level, sea_level - 5.0, h)); // Wet ground under water.
 
 	ALBEDO = colour;

@@ -27,7 +27,7 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 | `noise_terrain_pacer.gd` | Holds `target_fps`: times each frame and decides how many builders may run and how often finished cells are added. | Used by the terrain |
 | `noise_terrain_settings.gd` | Terrain recipe: noises, curves, lakes, climate, overrides, and the `tree_moisture()` / `ground_extra()` hooks. | Cell overrides; used by the terrain |
 | `noise_terrain_cell_override.gd` | Data for one cell replaced by, or added to from, a height map. | Listed in the settings |
-| `noise_terrain_sky.gd` | Cloud settings and cloud shadows. | Terrain, sun, WorldEnvironment |
+| `noise_terrain_sky.gd` | Cloud settings and cloud shadows. Tells the terrain how far the sun's shadows reach. | Terrain, sun, WorldEnvironment |
 
 **`impostor/`** (distant trees)
 
@@ -46,7 +46,7 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 - `terrain` (ground colours, edge stitching, cloud shadows), `water`, `sky_clouds`.
 - `tree` (models up close), `tree_billboard` (flat card), `tree_impostor` (impostor card).
 - `clouds.gdshaderinc`: cloud noise shared by `sky_clouds` and `terrain`.
-- `tree_fade.gdshaderinc`: distance fades, shared by the trees and `terrain`. Mirrored by
+- `tree_fade.gdshaderinc`: distance fades, shared by the trees and `terrain`, and the shade on the ground under trees (`tree_shade()`). Mirrored by
   `NoiseTerrain.tree_weights()`; keep the two in step.
 - `tree_fresh.gdshaderinc`: fade-in of late trees, from instance uniforms, and trees riding on ground that is easing.
 - `cell_ease.gdshaderinc`: how far a cell has eased from one shape to another, shared by `terrain` and the trees.
@@ -71,7 +71,7 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 | `seam_test.gd` | Cracks between detail levels, once all is built |
 | `swap_test.gd` | Ground jumps, cracks and holes while cells swap, INSTANT against EASE, then all three styles with cells arriving late. `--only=EASE` for one part |
 | `tree_pop_test.gd`, `tree_subset_test.gd`, `tree_coverage.gd` | Popping, same trees at every level, density |
-| `tree_ground_test.gd` | Hedgerows from `tree_moisture()`, ground colours read from trees |
+| `tree_ground_test.gd` | Hedgerows from `tree_moisture()`, ground colours read from trees, shade under trees |
 | `impostor_bench.gd`, `impostor_lab_shots.gd`, `screenshot.gd` | Shading cost, lab shots, demo shots (need a display) |
 
 Only `tree_wait_test.gd`, `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
@@ -99,7 +99,8 @@ there too.
 - **Ground popping when detail changes:** `noise_terrain_swap.gd` and `_coarser_shapes()` in `noise_terrain.gd`, then `swap_test.gd`.
 - **Tree placement:** `_build()`. **Tree fades:** `_setup_tree_fades()` and `tree_fade.gdshaderinc`, then
   the tree tests.
-- **Ground colour under trees:** `ground_colours()` in `impostor_test_trees.gd`.
+- **Ground colour under trees:** `ground_colours()` in `impostor_test_trees.gd`. **Shade under trees:** `_shade_ground()` and
+  `set_tree_shadow_range()` in `noise_terrain.gd`, `tree_shade()` in `tree_fade.gdshaderinc`, then `tree_ground_test.gd`.
 - **Ground or water look:** `terrain.gdshader`, `water.gdshader`, `_make_materials()`.
 - **Clouds:** `noise_terrain_sky.gd` and `clouds.gdshaderinc`.
 - **Loading screens:** `stage_started` and `is_ready_around()` in `noise_terrain.gd`.
