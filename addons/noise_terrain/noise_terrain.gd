@@ -126,6 +126,20 @@ signal stage_started(step: int, total: int, title: String)
 @export var forest_floor_color: Color = Color(0.0, 0.0, 0.0, 0.0)
 ## How much distant trees grow to make up for being fewer (0 = all the same size).
 @export_range(0.0, 1.0) var tree_grow_rate: float = 0.25
+## Real shadows from the tree models (the light has to have shadows on as well). The biggest cost of
+## forests, so keep the light's shadow distance short: the shade below takes over where it ends.
+@export var tree_shadows: bool = true
+
+@export_group("Shade under trees")
+## How much the ground is darkened round each tree, to stand in for real shadows. 0 = off. It is part
+## of the ground's own colour, so it adds no triangles, and it works under models and cards alike.
+## A NoiseTerrainSky with its sun set blends it in where the sun's shadows end; see set_tree_shadow_range().
+@export_range(0.0, 1.0) var tree_shade_strength: float = 0.8
+## How wide the dark patch is: 1 = as wide as the tree's crown.
+@export_range(0.25, 3.0) var tree_shade_size: float = 1.5
+## Metres away at which it has faded out. Further out the ground's points are wider apart, so patches
+## get softer, and more cells have to work it out as they are built.
+@export_range(50.0, 4000.0) var tree_shade_distance: float = 1500.0
 
 @export_group("Tree impostors")
 ## Distant trees as octahedral impostors baked from the tree model at start-up: views x views
@@ -225,6 +239,8 @@ var _tree_materials: Array[ShaderMaterial] = [] # Card and every model surface: 
 var _water_node: MeshInstance3D
 var _tree_top_lod: int = 0 # The coarsest cell level that gets trees.
 var _tree_top_level: int = 0 # The tree level those cells hold (_tree_top_lod + boost).
+var _tree_shade_lod: int = 100 # The coarsest cell level whose ground is darkened under trees.
+var _tree_shade_reach: float = 0.0 # Metres of ground darkened round a tree, for each metre of its height.
 var _tree_fade: Dictionary = {} # Distances shared with the tree shaders; see _setup_tree_fades().
 var _lod_altitude: float = 0.0
 var _clock: float = 0.0 # Seconds, shared with the tree shaders for fade-ins.
@@ -1082,7 +1098,7 @@ func _add_cell(r: Dictionary) -> void:
 		# so the two can dissolve into each other by distance instead of swapping per cell.
 		cell.add_child(_tree_instance(r, _tree_card, _tree_card_material, false))
 		if _cell_has_models(r.size):
-			cell.add_child(_tree_instance(r, _tree_model, null, true)) # Materials are on the mesh.
+			cell.add_child(_tree_instance(r, _tree_model, null, tree_shadows)) # Materials are on the mesh.
 	# Estimated GPU memory: vertex (position, normal, colour, edge stitching), 16-bit indices, tree instances
 	# (cards everywhere, models as well in close cells).
 	var trees_bytes: int = r.tree_count * 64 * (2 if _cell_has_models(r.size) else 1)
@@ -1212,7 +1228,7 @@ func _build(key: Vector3i) -> void:
 	# far it has to move to lie on that line when the neighbour is 1 to 4 (CUSTOM0) or 5 to 8
 	# (CUSTOM2) levels coarser, and in UV.x which edge it is on (1 to 4) and how far along it, or
 	# which corner it is (5 to 8). The terrain shader picks the right move from the cell's
-	# edge_drop, set in _update_edge_drops().
+	# edge_drop, set in _update_edge_drops(). (UV.y is the shade under trees, filled in further down.)
 	var edge_shift: PackedFloat32Array = PackedFloat32Array()
 	edge_shift.resize((main + 4 * vw) * 4)
 	var far_shift: PackedByteArray = PackedByteArray() # Four 16-bit floats a point.
@@ -1279,26 +1295,6 @@ func _build(key: Vector3i) -> void:
 				else:
 					far_shift.encode_half(v * 8 + (d - 5) * 2, move)
 
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colours
-	arrays[Mesh.ARRAY_TEX_UV] = edge_id
-	arrays[Mesh.ARRAY_CUSTOM0] = edge_shift
-	arrays[Mesh.ARRAY_CUSTOM2] = far_shift
-	arrays[Mesh.ARRAY_INDEX] = _indices
-	var format: int = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
-	format |= Mesh.ARRAY_CUSTOM_RGBA_HALF << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT
-	if swap_style == SwapStyle.EASE:
-		arrays[Mesh.ARRAY_CUSTOM1] = _coarser_shapes(s, key, heights, vertices, colours, edge_shift)
-		arrays[Mesh.ARRAY_CUSTOM0] = edge_shift
-		format |= Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
-	var mesh: ArrayMesh = ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
-	mesh.surface_set_material(0, terrain_material)
-	mesh.custom_aabb = AABB(Vector3(0.0, low - skirt, 0.0), Vector3(size, high - low + skirt + tree_height * 4.0, size))
-
 	var tree_buffer: PackedFloat32Array = PackedFloat32Array()
 	var tree_count: int = 0
 	# Moisture changes far less than 0.03 between two points of this cell's grid, so the values
@@ -1317,8 +1313,12 @@ func _build(key: Vector3i) -> void:
 		var fine_size: float = s.cell_size / float(1 << max_lod) / float(tree_grid)
 		var square: float = s.cell_size / float(1 << tree_level) / float(tree_grid)
 		tree_buffer.resize(t * t * _tree_stride)
-		for tj: int in t:
-			for ti: int in t:
+		# Shade reaches over the cell's edge, so trees just outside count for it too and neighbours agree.
+		var shaded: bool = key.x >= _tree_shade_lod
+		var least: float = step * 1.25 # A smaller patch could fall between the points.
+		var margin: int = ceili(maxf(_tree_shade_reach * tree_height * 1.3, least) / square) if shaded else 0
+		for tj: int in range(-margin, t + margin):
+			for ti: int in range(-margin, t + margin):
 				var gx: int = key.y * t + ti
 				var gz: int = key.z * t + tj
 				# Quick skip: moisture barely changes across one square, so a square well
@@ -1354,6 +1354,11 @@ func _build(key: Vector3i) -> void:
 				var cover: float = forest_cover(s, moist, ht, 15.0 / sqrt(slope_x * slope_x + slope_z * slope_z + 225.0))
 				if cover <= 0.02 or roll > pow(cover, 0.6):
 					continue
+				var scale: float = tree_height * (0.7 + 0.6 * _hash(fx, fz, 15))
+				if shaded:
+					_shade_ground(edge_id, wx - ox, wz - oz, _tree_shade_reach * scale, least, n, step)
+				if ti < 0 or tj < 0 or ti >= t or tj >= t:
+					continue
 				# Rank: the coarsest level that still holds this tree sets its range, so the
 				# distance thinning drops trees in the same order the coarse cells do.
 				var c: int = tree_level
@@ -1379,7 +1384,6 @@ func _build(key: Vector3i) -> void:
 				var tx: float = u - float(i0)
 				var tz: float = w - float(j0)
 				var h: float = lerpf(lerpf(heights[g], heights[g + 1], tx), lerpf(heights[g + gw], heights[g + gw + 1], tx), tz)
-				var scale: float = tree_height * (0.7 + 0.6 * _hash(fx, fz, 15))
 				var angle: float = TAU * _hash(fx, fz, 16)
 				var cs: float = cos(angle) * scale
 				var sn: float = sin(angle) * scale
@@ -1411,6 +1415,30 @@ func _build(key: Vector3i) -> void:
 						tree_buffer[custom + 3] = tree_buffer[custom + 2]
 				tree_count += 1
 		tree_buffer.resize(tree_count * _tree_stride)
+		if shaded:
+			for k: int in vw: # The skirts take the shade of the edge above them.
+				for e: int in 4:
+					edge_id[main + e * vw + k].y = edge_id[_edge_vertex(e, k, n)].y
+
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colours
+	arrays[Mesh.ARRAY_TEX_UV] = edge_id
+	arrays[Mesh.ARRAY_CUSTOM0] = edge_shift
+	arrays[Mesh.ARRAY_CUSTOM2] = far_shift
+	arrays[Mesh.ARRAY_INDEX] = _indices
+	var format: int = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	format |= Mesh.ARRAY_CUSTOM_RGBA_HALF << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT
+	if swap_style == SwapStyle.EASE:
+		arrays[Mesh.ARRAY_CUSTOM1] = _coarser_shapes(s, key, heights, vertices, colours, edge_shift)
+		arrays[Mesh.ARRAY_CUSTOM0] = edge_shift
+		format |= Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
+	var mesh: ArrayMesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
+	mesh.surface_set_material(0, terrain_material)
+	mesh.custom_aabb = AABB(Vector3(0.0, low - skirt, 0.0), Vector3(size, high - low + skirt + tree_height * 4.0, size))
 
 	var result: Dictionary = {
 		"key": key, "mesh": mesh, "x": ox, "z": oz, "size": size,
@@ -1668,6 +1696,36 @@ static func _has_own_tree_moisture(recipe: Resource) -> bool:
 	return found > 1
 
 
+## Darkens the ground's points (UV.y, 0 to 1) round a tree at x, z in the cell, softly towards the edge.
+## Where trees stand close together it adds up, but never past fully dark.
+static func _shade_ground(shades: PackedVector2Array, x: float, z: float, reach: float, least: float, n: int, step: float) -> void:
+	if reach <= 0.0:
+		return
+	var r: float = maxf(reach, least)
+	var most: float = reach * reach / (r * r) # A patch made wider is made fainter.
+	for j: int in range(maxi(ceili((z - r) / step), 0), mini(floori((z + r) / step), n) + 1):
+		for i: int in range(maxi(ceili((x - r) / step), 0), mini(floori((x + r) / step), n) + 1):
+			var dx: float = float(i) * step - x
+			var dz: float = float(j) * step - z
+			var inside: float = 1.0 - (dx * dx + dz * dz) / (r * r)
+			if inside > 0.0:
+				var at: int = j * (n + 1) + i
+				shades[at].y = 1.0 - (1.0 - shades[at].y) * (1.0 - most * inside * inside)
+
+
+## Tells the shade under trees where real tree shadows fade out, in metres in front of the camera, so
+## that one takes over from the other. 0, 0 = there are none: shade from right up close.
+## NoiseTerrainSky calls this for its sun; call it yourself if you don't use that node.
+func set_tree_shadow_range(from: float, to: float) -> void:
+	if _tree_fade.is_empty() or terrain_material == null:
+		return
+	# Only models cast shadows, so there are none past the last model.
+	var end: float = minf(to, _tree_fade.model_end) if tree_shadows else 0.0
+	var range_now: Vector2 = Vector2(minf(from, end * 0.8), end) if end > 0.0 else Vector2.ZERO
+	if terrain_material.get_shader_parameter("tree_shade_from") != range_now:
+		terrain_material.set_shader_parameter("tree_shade_from", range_now)
+
+
 ## Works out the distances the tree shaders fade over, from the cell sizes, so each change
 ## happens before the cell holding those trees can swap. A cell of size S only ever shows
 ## things at least S x lod_distance away, which gives safe limits.
@@ -1713,6 +1771,16 @@ func _setup_tree_fades() -> void:
 		m.set_shader_parameter("far_fade_end", _tree_fade.far_end)
 		m.set_shader_parameter("grow_rate", tree_grow_rate)
 		m.set_shader_parameter("swap_seconds", swap_seconds)
+	_tree_shade_lod = 100
+	if tree_shade_strength > 0.0:
+		# A cell that can still split is never nearer than its size x lod_distance.
+		_tree_shade_lod = max_lod
+		while _tree_shade_lod > _tree_top_lod and settings.cell_size / float(1 << (_tree_shade_lod - 1)) * lod_distance < tree_shade_distance:
+			_tree_shade_lod -= 1
+	var room: AABB = _tree_model.get_aabb() if _tree_model != null else AABB()
+	_tree_shade_reach = (room.size.x + room.size.z) * 0.25 * tree_shade_size
+	terrain_material.set_shader_parameter("tree_shade_strength", tree_shade_strength if trees else 0.0)
+	terrain_material.set_shader_parameter("tree_shade_distance", tree_shade_distance)
 	# Far forest painted on the ground matches the trees too, unless the material has its own colour.
 	if _tree_ground.has("canopy") and terrain_material.get_shader_parameter("forest_color") == null:
 		terrain_material.set_shader_parameter("forest_color", _tree_ground.canopy)

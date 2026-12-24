@@ -81,3 +81,20 @@ float tree_grow(float m) {
 float tree_dither(vec2 pixel) {
 	return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
 }
+
+// Shade on the ground round each tree, standing in for real shadows further out. For the ground's
+// shader: shade is UV.y from the cell's mesh, depth is metres in front of the camera (-VERTEX.z in
+// fragment()). Returns what to multiply the ground's colour by.
+uniform vec3 tree_shade_color : source_color = vec3(0.27, 0.23, 0.16); // At full strength.
+uniform float tree_shade_strength = 0.0;
+uniform float tree_shade_distance = 1500.0;
+uniform vec2 tree_shade_from = vec2(0.0); // Real shadows fade out between these two, so shade fades in.
+
+vec3 tree_shade(float shade, vec3 world, float depth) {
+	if (shade <= 0.0 || tree_shade_strength <= 0.0) {
+		return vec3(1.0);
+	}
+	float near = tree_shade_from.y > 0.0 ? smoothstep(tree_shade_from.x, tree_shade_from.y, depth) : 1.0;
+	float far = 1.0 - smoothstep(tree_shade_distance * 0.6, tree_shade_distance, tree_metric(world));
+	return mix(vec3(1.0), tree_shade_color, shade * tree_shade_strength * near * far);
+}

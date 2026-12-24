@@ -162,6 +162,18 @@ distance (`forest_floor_color` on `NoiseTerrain`, `forest_floor_strength` on the
 material), turning to canopy colour (`forest_color`) as the trees thin out with distance. Far
 forest is mostly painted on the ground, and trees fading in appear on matching ground.
 
+**Shade under trees.** Real tree shadows are the biggest cost of a forest, so keep the sun's
+`directional_shadow_max_distance` short (the demo uses 300 m). Beyond it the ground itself is
+darkened round each tree, under models and cards alike. That is worked out as a cell is built, so it
+adds no triangles, only a little building time. `NoiseTerrainSky` reads its `sun` every frame, so the
+shade fades in exactly where the real shadows fade out, also if you change the distance or turn
+shadows off while playing. Without that node, call `set_tree_shadow_range()`. A terrain shader of your
+own needs `UV.y` passed to `tree_shade()` from `tree_fade.gdshaderinc`, as `terrain.gdshader` does.
+
+- `tree_shade_strength` (default 0.8; 0 = off), `tree_shade_size` (1.5 = half as wide again as the crown) and
+  `tree_shade_distance` (1500 m: faded out by there; further costs more building time).
+- `tree_shadows` (default on): whether tree models cast real shadows at all.
+
 Settings on `NoiseTerrain`:
 
 - `tree_grid` (default 32): base density. Lower it to build cells faster.
@@ -271,7 +283,7 @@ To try it on desktop: `godot --rendering-method gl_compatibility --path .`
 - `tools/swap_test.gd` measures how far the ground jumps in one frame as cells swap, and checks for
   cracks and holes while it eases (run with `--fixed-fps 60`).
 - `tools/tree_subset_test.gd` checks coarse cells hold exactly a subset of the finer cells' trees.
-- `tools/tree_ground_test.gd` checks hedgerows from `tree_moisture()` and the ground colours read from trees.
+- `tools/tree_ground_test.gd` checks hedgerows from `tree_moisture()`, the ground colours read from trees and the shade under them.
 - `tools/tree_coverage.gd` measures tree coverage by distance, to compare density settings.
 - `tools/cache_test.gd`: round trip reuse, keep distance and memory limit (`-- --cache-mb=10`),
   hover flicker at a split boundary, floating origin with kept cells.

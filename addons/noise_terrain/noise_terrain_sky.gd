@@ -1,6 +1,7 @@
 class_name NoiseTerrainSky
 extends Node
-## Controls the fast cloud ceiling and keeps the terrain's cloud shadows lined up with it.
+## Controls the fast cloud ceiling and keeps the terrain's cloud shadows lined up with it. It also
+## tells the terrain how far the sun's real shadows reach, so the shade under trees takes over there.
 ##
 ## It does not create or change the Environment. Point world_environment at your own
 ## WorldEnvironment node: if its sky uses the sky_clouds.gdshader material, the clouds are
@@ -89,6 +90,8 @@ func _process(_delta: float) -> void:
 		apply()
 	if sun != null and terrain != null and terrain.terrain_material != null:
 		terrain.terrain_material.set_shader_parameter("sun_direction", sun.global_transform.basis.z)
+		var reach: float = sun.directional_shadow_max_distance if sun.shadow_enabled and sun.is_visible_in_tree() else 0.0
+		terrain.set_tree_shadow_range(reach * sun.directional_shadow_fade_start, reach)
 
 
 ## The cloud sky material on the WorldEnvironment, or null if it has a different sky.

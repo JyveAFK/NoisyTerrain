@@ -41,7 +41,7 @@ func _init() -> void:
 	sun.light_energy = 1.3
 	sun.light_color = Color(1.0, 0.96, 0.9)
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 1500.0
+	sun.directional_shadow_max_distance = 300.0 # Further out the ground is darkened under trees instead.
 	root.add_child(sun)
 
 	# The environment lives in the scene, so it can be edited in the inspector like any other.
