@@ -3,7 +3,8 @@ extends SceneTree
 var _verts: Dictionary = {} # Cell key -> its vertex positions (read once).
 ## Measures the cracks between terrain cells of different detail around a point: for every
 ## shown cell next to a coarser one, how far its edge points sit from the coarser cell's edge,
-## before and after the edge stitching the terrain shader does (edge_drop + CUSTOM0).
+## before and after the edge stitching the terrain shader does (edge_drop + CUSTOM0 and CUSTOM2).
+## swap_test.gd does it while cells are being built.
 ## Run: godot --headless --path . -s tools/seam_test.gd
 
 
@@ -37,18 +38,19 @@ func _run() -> void:
 	var worst_before: float = 0.0
 	var worst_after: float = 0.0
 	var worst_at: Vector3 = Vector3.ZERO
-	var drop_count: Array = [0, 0, 0, 0, 0]
+	var drop_count: Array = [0, 0, 0, 0, 0, 0, 0, 0, 0]
 	for key: Vector3i in nodes:
 		var cell: MeshInstance3D = nodes[key]
 		if not cell.visible:
 			continue
-		var drops: Vector4 = cell.get_meta("edge_drop", Vector4.ZERO)
+		var drops: Vector4i = cell.get_meta("edge_drop", Vector4i.ZERO)
 		var arrays: Array = cell.mesh.surface_get_arrays(0)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		_verts[key] = verts
 		var shift: PackedFloat32Array = arrays[Mesh.ARRAY_CUSTOM0]
+		var far_shift: PackedByteArray = arrays[Mesh.ARRAY_CUSTOM2]
 		for e: int in 4:
-			var d: int = int(drops[e])
+			var d: int = drops[e] & 15 # Everything is built, so the same all along the edge.
 			drop_count[d] += 1
 			if d == 0:
 				continue
@@ -60,8 +62,8 @@ func _run() -> void:
 				if absf(verts[v].y - coarse) > worst_before:
 					worst_before = absf(verts[v].y - coarse)
 					worst_at = world + Vector3(terrain.get_origin().x, 0.0, terrain.get_origin().y)
-				worst_after = maxf(worst_after, absf(verts[v].y + shift[v * 4 + d - 1] - coarse))
-	print("shown cells: %d, edges by levels coarser across them [0..4]: %s" % [nodes.values().filter(func(c: Node3D) -> bool: return c.visible).size(), str(drop_count)])
+				worst_after = maxf(worst_after, absf(verts[v].y + (shift[v * 4 + d - 1] if d <= 4 else far_shift.decode_half(v * 8 + (d - 5) * 2)) - coarse))
+	print("shown cells: %d, edges by levels coarser across them [0..8]: %s" % [nodes.values().filter(func(c: Node3D) -> bool: return c.visible).size(), str(drop_count)])
 	print("edges next to coarser cells: %d" % edges)
 	print("worst crack before stitching: %.2f m (at world %s), after: %.3f m" % [worst_before, worst_at.round(), worst_after])
 	print("SEAM TEST %s" % ("PASSED" if edges > 0 and worst_after < 0.05 else "FAILED"))

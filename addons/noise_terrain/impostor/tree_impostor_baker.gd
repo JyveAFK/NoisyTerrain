@@ -181,6 +181,7 @@ static func _set_normal_materials(model: MeshInstance3D, mesh: Mesh) -> void:
 ## touches (-1 if none). Also fills imp.opaque.
 func _silhouettes(image: Image, imp: TreeImpostor) -> Dictionary:
 	var g: int = views
+	@warning_ignore("integer_division")
 	var a: int = mini(tile_size, maxi(16, 1024 / g))
 	var small: Image = image.duplicate() as Image
 	if a != tile_size:
@@ -337,7 +338,9 @@ func _fit_triangles(mn: PackedInt32Array, mx: PackedInt32Array, a: int, k: int, 
 	var groups: int = mini(n, maxi(8, k * 2))
 	var rects: Array = [] # Rect2 in tile space, or null for an empty group.
 	for gi: int in groups:
+		@warning_ignore("integer_division")
 		var r1: int = span.y + 1 - n * gi / groups
+		@warning_ignore("integer_division")
 		var r0: int = span.y + 1 - n * (gi + 1) / groups
 		var lo: int = a
 		var hi: int = -1

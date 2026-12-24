@@ -45,9 +45,9 @@ tree transform buffer. `_collect` adds finished cells on the main thread. `_reso
 visibility:
 
 - An old cell stays until every wanted cell replacing it is built; new cells stay hidden until then.
-- Every big (lod 0) cell in range is always built first and kept hidden as a safety net
-  (`_base`). If a wanted cell has nothing standing in for it, the big cell is shown (`_active`)
-  and older cells inside it are hidden.
+  Big, bare cells give way piece by piece (see "Trees sooner", 24 Dec 2026).
+- Every big (lod 0) cell in range is always built first and kept as a safety net (`_base`). It fills in
+  wherever nothing smaller is built.
 - Skirts (edge strips hanging down) hide cracks between detail levels.
 
 **Trees** (rewritten 11 Nov, to stop popping at detail changes): trees live on a fixed world
@@ -181,7 +181,7 @@ kept cells in place; stationary = no builds, no changes; cache accounting exact;
 and tree pop tests (120 and 720 m/s) clean. Cost with ~300 kept cells: visibility update
 ~0.9 ms, trim ~0.3 ms (sandbox).
 
-Known (pre-existing, not from the cache): while finer cells build, `_resolve()` keeps the
+Known (pre-existing, not from the cache; solved on 24 Dec 2026, see "Trees sooner"): while finer cells build, `_resolve()` keeps the
 coarse cell on screen until all of its wanted cells are built, even if some finer cells (on
 screen or kept) could cover parts of it. Under heavy build lag this shows a coarse cell close
 up for a moment (trees in it are cards, so models appear when the finer cells land). A
@@ -338,3 +338,31 @@ version with that fix, `_tree_stride` can go back to a fixed 16.
 Checked on Godot 4.8 with software rendering: the same forest view before and after, in desktop
 Compatibility and in a web export (no threads) running in Chromium. Forward+ renders are identical
 pixel for pixel, and the tree tests give the same results. Not checked: a real graphics card.
+
+## Trees sooner: big cells give way in pieces (24 Dec 2026)
+
+From AWay PR 31, adapted. One big bare cell (level 0 or 1) stayed up until every cell inside it was built, so
+finished cells with trees stayed hidden.
+
+- **Pieces**: `_plan()` works out which cell is drawn in each square. A cell without trees is drawn only
+  where smaller ones are missing, down to a sixteenth of its width (`_cuts`; needs `cell_resolution` to divide by 16).
+  Its other triangles are turned into points in the mesh's index buffer (`_draw_pieces()`).
+- **Order**: `_urgency()` puts cells with trees first; `_piece_of()` finishes one piece at a time.
+- **Edges**: `edge_drop` is now an `ivec4` with 4 bits for every eighth of an edge, as one edge can meet pieces and
+  smaller cells. Moves for 5 to 8 levels are in `CUSTOM2`. Corners move too: they do not lie on the points of
+  cells 5 levels coarser. A terrain shader of your own that uses `edge_drop` has to follow.
+- **EASE** keeps a start time for every eighth of an edge (`edge_start_0` to `_7`). To stay free of cracks:
+  nothing replaces a cell that is still moving (`is_easing()`, `frozen` in `_plan()`), a merge also waits for
+  edges its neighbours set off late, a merge over a partly covered square is eased as well, and an edge
+  beside land that was not there before moves at once. A cell can only take the whole shape of one up
+  to 4 levels coarser, so one that replaces something coarser still jumps a little.
+- **FADE** needs the old pieces for a moment longer, so there the pieces are switched off in the shader (`pieces_low`,
+  `pieces_high`), not in the mesh.
+
+Measured headless on 2 builders, as cells still waiting when 90% of the places up to 2 km ahead could show trees,
+before and after: start-up 204 of 410 / 266 of 411; jump to new land 113 of 376 / 239 of 376; stop after a dash 67 of 248 /
+239 of 282. Flying at 916 m/s: 89% / 100% of the places ahead. Working out what to show, when it changes: 1.0 / 1.5 ms
+(EASE 2.6 / 4.4 ms), and nearly nothing when it does not. A vertex takes 8 bytes more.
+
+Checked: every test in CODEMAP.md that covers cells, and renders in Forward+ and Compatibility with software
+rendering. Not checked: a real GPU, a web export.
