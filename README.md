@@ -172,6 +172,9 @@ own needs `UV.y` passed to `tree_shade()` from `tree_fade.gdshaderinc`, as `terr
 
 - `tree_shade_strength` (default 0.8; 0 = off), `tree_shade_size` (1.5 = half as wide again as the crown) and
   `tree_shade_distance` (1500 m: faded out by there; further costs more building time).
+- `tree_shade_near` (default -1: starts where the sun's shadows end). 0 keeps the shade everywhere, with real
+  shadows on top, so it is darker close by; any other number is the metres from which it shows. It changes the
+  look, not the speed.
 - `tree_shadows` (default on): whether tree models cast real shadows at all.
 
 Settings on `NoiseTerrain`:
