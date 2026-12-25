@@ -3,7 +3,6 @@
 [ext_resource type="Script" path="res://demo/surface_test.gd" id="1"]
 [ext_resource type="Script" path="res://demo/fly_camera.gd" id="2"]
 [ext_resource type="Resource" path="res://demo/surface_test_layers.tres" id="3"]
-[ext_resource type="Resource" path="res://demo/surface_test_noise_slabs.tres" id="4"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_material"]
 sky_top_color = Color(0.2, 0.29, 0.45, 1)
@@ -27,7 +26,6 @@ size = Vector2(64, 64)
 [node name="SurfaceTest" type="Node3D"]
 script = ExtResource("1")
 surface = ExtResource("3")
-other_slabs = ExtResource("4")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("environment")

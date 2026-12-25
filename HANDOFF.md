@@ -422,8 +422,8 @@ One conifer with software rendering: trees ready in about 2 s when baked, under 
 Stage 1 of `planTextures.md`: loose rock, gravel and slabs on a flat square, in `demo/surface_test.tscn`. No existing script or shader
 was changed, so the terrain is as before.
 
-- Rock and gravel are noise-made. Slabs is a scan from Poly Haven (`demo/surfaces/CREDITS.md`), shown at 3.6 m where the real
-  one is 1.96 m, and tinted darker. N swaps in noise-made slabs to compare.
+- All three surfaces are noise-made. The owner wants noise-made materials only (25 Dec 2026), so support for scanned images was
+  taken out again after stage 1. Skip the scanned parts of the plan.
 - The test scene bakes 256 tiles once: four levels of 8 x 8 pages round the middle. The lookup is worked out in its shader; stage 2 replaces it.
 - Placement is by patch noise only. Height, steepness and moisture wait for the terrain (stage 3), anti-tiling for stage 4: until then
   each texture visibly repeats every 3 to 5 m from above.

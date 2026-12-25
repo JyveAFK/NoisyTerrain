@@ -1,7 +1,7 @@
 extends SceneTree
 ## Checks the ground surfaces of stage 1 (addons/noise_terrain/surface/): known values go through the bake
-## unchanged, tiles agree along their edges, recipes repeat without a line, scans have their bumps the right
-## way up, missing scans are replaced, and packed layers load exactly as made. Fails with an exit code.
+## unchanged, tiles agree along their edges, recipes repeat without a line, bumps are the
+## right way up, and packed layers load exactly as made. Fails with an exit code.
 ## Needs a display (it renders). Run: godot --path . -s tools/surface_bake_test.gd
 ## Run it once more with --rendering-method gl_compatibility.
 
@@ -32,42 +32,6 @@ func _make_library() -> SurfaceLibrary:
 	return objLibrary
 
 
-## A dome in the middle of the image, as a scan would come: height, OpenGL normals (green up), colour, roughness.
-func _save_scan() -> void:
-	var imgHeight: Image = Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
-	var imgNormal: Image = Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
-	var imgDirectX: Image = Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
-	for intY: int in SIZE:
-		for intX: int in SIZE:
-			var vc2At: Vector2 = Vector2(float(intX) + 0.5, float(intY) + 0.5) / float(SIZE) * 2.0 - Vector2.ONE
-			var fltHeight: float = maxf(0.0, 1.0 - vc2At.length_squared())
-			imgHeight.set_pixel(intX, intY, Color(fltHeight, fltHeight, fltHeight))
-			# The dome falls away from its middle, so its normals lean outwards. Down the image is negative green.
-			var vc3Normal: Vector3 = Vector3(vc2At.x, -vc2At.y, 1.0).normalized() if fltHeight > 0.0 else Vector3(0.0, 0.0, 1.0)
-			imgNormal.set_pixel(intX, intY, Color(vc3Normal.x * 0.5 + 0.5, vc3Normal.y * 0.5 + 0.5, vc3Normal.z * 0.5 + 0.5))
-			imgDirectX.set_pixel(intX, intY, Color(vc3Normal.x * 0.5 + 0.5, -vc3Normal.y * 0.5 + 0.5, vc3Normal.z * 0.5 + 0.5))
-	imgHeight.save_png(_strFolder.path_join("height.png"))
-	imgNormal.save_png(_strFolder.path_join("normal.png"))
-	imgDirectX.save_png(_strFolder.path_join("directx.png"))
-	var imgPlain: Image = Image.create_empty(8, 8, false, Image.FORMAT_RGBA8)
-	imgPlain.fill(Color(0.8, 0.4, 0.2))
-	imgPlain.save_png(_strFolder.path_join("colour.png"))
-	imgPlain.fill(Color(0.6, 0.6, 0.6))
-	imgPlain.save_png(_strFolder.path_join("roughness.png"))
-
-
-func _make_scan_layer(strNormal: String) -> NoiseTerrainSurfaceLayer:
-	var resLayer: NoiseTerrainSurfaceLayer = NoiseTerrainSurfaceLayer.new()
-	resLayer.layer_name = "Test scan"
-	resLayer.source = NoiseTerrainSurfaceLayer.Source.SCANNED
-	resLayer.size = 2.0 # So that a tile of 1 m has exactly the pixels of a 512 texture.
-	resLayer.colour_image = _strFolder.path_join("colour.png")
-	resLayer.normal_image = _strFolder.path_join(strNormal)
-	resLayer.height_image = _strFolder.path_join("height.png")
-	resLayer.roughness_image = _strFolder.path_join("roughness.png")
-	return resLayer
-
-
 func _make_surface(resLayerArray: Array[NoiseTerrainSurfaceLayer]) -> NoiseTerrainSurface:
 	var resSurface: NoiseTerrainSurface = NoiseTerrainSurface.new()
 	resSurface.texture_size = SIZE
@@ -90,58 +54,48 @@ static func _apart(colOne: Color, colTwo: Color) -> float:
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(_strFolder)
 	_clear()
-	_save_scan()
-	await _test_scan()
+	await _test_alone()
 	await _test_mixing()
 	await _test_recipes()
-	await _test_stand_in()
 	_clear()
 	DirAccess.remove_absolute(_strFolder)
 	print("all good" if _intFailures == 0 else "%d checks failed" % _intFailures)
 	quit(mini(_intFailures, 1))
 
 
-func _test_scan() -> void:
+func _test_alone() -> void:
 	var objLibrary: SurfaceLibrary = _make_library()
-	var resSurface: NoiseTerrainSurface = _make_surface([_make_scan_layer("normal.png"), _make_scan_layer("directx.png")])
-	resSurface.layers[1].flip_green = true
+	var resRock: NoiseTerrainSurfaceLayer = NoiseTerrainSurfaceLayer.new()
+	resRock.layer_name = "Rock"
+	resRock.size = 2.0 # So that a tile of 1 m has exactly the pixels of a 512 texture.
+	var resSurface: NoiseTerrainSurface = _make_surface([resRock])
 	await objLibrary.build(resSurface)
-	# Read back through tiles, because Compatibility cuts negative numbers off when it reads a texture array.
-	var resOther: NoiseTerrainSurfaceLayer = resSurface.layers[1]
-	resOther.patch_from = 1.9
 	var vc2PageArray: Array[Vector2i] = [Vector2i.ZERO]
-	var imgOpenGl: Image = _bake(resSurface, objLibrary, vc2PageArray, 1)[1]
-	resOther.patch_from = -1.0
-	resSurface.layers[0].patch_from = 1.9
-	var imgFlipped: Image = _bake(resSurface, objLibrary, vc2PageArray, 1)[1]
-	resSurface.layers[0].patch_from = -1.0
-	var intLow: int = floori(float(SurfaceBaker.TILE_PIXELS) * 0.35)
-	var intHigh: int = SurfaceBaker.TILE_PIXELS - intLow
-	var intMiddle: int = floori(float(SurfaceBaker.TILE_PIXELS) * 0.5)
-	# The ground rises towards the middle: up along x left of it, and down right of it. The same along z.
-	_expect(imgOpenGl.get_pixel(intLow, intMiddle).r > 0.1 and imgOpenGl.get_pixel(intHigh, intMiddle).r < -0.1, "a scanned dome is a bump along x")
-	_expect(imgOpenGl.get_pixel(intMiddle, intLow).g > 0.1 and imgOpenGl.get_pixel(intMiddle, intHigh).g < -0.1, "a scanned dome is a bump along z")
-	var fltWorst: float = 0.0
-	for intStep: int in range(8, SurfaceBaker.TILE_PIXELS, 16):
-		fltWorst = maxf(fltWorst, _apart(imgOpenGl.get_pixel(intStep, intLow), imgFlipped.get_pixel(intStep, intLow)))
-	_expect(fltWorst < 0.03, "flip green turns a DirectX map into the same slopes (%.4f apart)" % fltWorst)
-
-	# On its own a layer comes through unchanged.
-	resSurface.layers.resize(1)
-	resSurface.half_float = true
 	var imgTileArray: Array[Image] = _bake(resSurface, objLibrary, vc2PageArray, 0)
-	var colFound: Color = imgTileArray[0].get_pixel(100, 100)
-	var colWanted: Color = Color(0.8, 0.4, 0.2).srgb_to_linear()
-	_expect(_apart(Color(colFound.r * colFound.r, colFound.g * colFound.g, colFound.b * colFound.b, 1.0), colWanted) < 0.006,
-			"a layer on its own keeps its colour")
-	var colRelief: Color = imgTileArray[1].get_pixel(4 + 90, 4 + 128)
-	var colSource: Color = objLibrary.get_relief_array().get_layer_data(0).get_pixel(90, 128)
-	_expect(_apart(colRelief, colSource) < 0.02, "a layer on its own keeps its slopes and roughness (%.4f apart)" % _apart(colRelief, colSource))
-
 	resSurface.half_float = false
-	var colPacked: Color = _bake(resSurface, objLibrary, vc2PageArray, 0)[1].get_pixel(4 + 90, 4 + 128)
-	var fltSlope: float = (colPacked.r * 2.0 - 1.0) / (1.0 - absf(colPacked.r * 2.0 - 1.0))
-	_expect(absf(fltSlope - colRelief.r) < 0.03, "8-bit tiles hold the same slope (%.3f, %.3f)" % [fltSlope, colRelief.r])
+	var imgPacked: Image = _bake(resSurface, objLibrary, vc2PageArray, 0)[1]
+	var imgSource: Image = objLibrary.get_colour_array().get_layer_data(0)
+	var fltColour: float = 0.0
+	var fltSlope: float = 0.0
+	var fltPacked: float = 0.0
+	var fltScale: float = SurfaceLibrary.get_slope_scale(resRock)
+	# A tile's slopes against the same worked out from the stored heights: a bump must not come out as a dent.
+	for intY: int in range(3, 250, 7):
+		for intX: int in range(3, 250, 7):
+			var colWanted: Color = imgSource.get_pixel(intX, intY)
+			var colTile: Color = imgTileArray[0].get_pixel(intX + 4, intY + 4)
+			fltColour = maxf(fltColour, _apart(Color(colTile.r, colTile.g, colTile.b), Color(colWanted.r, colWanted.g, colWanted.b)))
+			var vc2Rise: Vector2 = 0.5 * float(SIZE) * fltScale * Vector2(
+				imgSource.get_pixel(intX + 1, intY).a - imgSource.get_pixel(intX - 1, intY).a,
+				imgSource.get_pixel(intX, intY + 1).a - imgSource.get_pixel(intX, intY - 1).a)
+			var colRelief: Color = imgTileArray[1].get_pixel(intX + 4, intY + 4)
+			fltSlope = maxf(fltSlope, maxf(absf(colRelief.r - vc2Rise.x), absf(colRelief.g - vc2Rise.y)))
+			var fltStored: float = colRelief.r / (1.0 + absf(colRelief.r)) * 0.5 + 0.5
+			fltPacked = maxf(fltPacked, absf(imgPacked.get_pixel(intX + 4, intY + 4).r - fltStored))
+	_expect(fltColour < 0.006, "a layer on its own keeps its colour (%.4f apart)" % fltColour)
+	# The heights are stored in 256 steps, so slopes from them can be off by one step.
+	_expect(fltSlope < 1.1 / 255.0 * 0.5 * float(SIZE) * fltScale, "its bumps rise the right way, as much as its heights do (%.4f apart)" % fltSlope)
+	_expect(fltPacked < 0.005, "8-bit tiles hold the same slopes (%.4f apart)" % fltPacked)
 
 
 func _test_mixing() -> void:
@@ -208,11 +162,4 @@ func _test_recipes() -> void:
 		bolSame = bolSame and objAgain.get_colour_array().get_layer_data(intLayer).get_data() == objLibrary.get_colour_array().get_layer_data(intLayer).get_data()
 		bolSame = bolSame and objAgain.get_relief_array().get_layer_data(intLayer).get_data() == objLibrary.get_relief_array().get_layer_data(intLayer).get_data()
 	_expect(bolSame, "layers load from disk exactly as made")
-	_expect(objLibrary._key(resLayerArray[0], {}, SIZE) != objLibrary._key(resLayerArray[1], {}, SIZE), "another recipe is another file")
-
-
-func _test_stand_in() -> void:
-	var resMissing: NoiseTerrainSurfaceLayer = _make_scan_layer("not_there.png")
-	var objLibrary: SurfaceLibrary = _make_library()
-	await objLibrary.build(_make_surface([resMissing]))
-	_expect(objLibrary.is_stand_in(0) and objLibrary.get_colour_array() != null, "a scan with a missing file gets its noise recipe (one warning above is meant)")
+	_expect(objLibrary._key(resLayerArray[0], SIZE) != objLibrary._key(resLayerArray[1], SIZE), "another recipe is another file")

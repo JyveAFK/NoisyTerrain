@@ -1,5 +1,8 @@
 # plan.md: detailed ground surfaces for NoisyTerrain (Godot 4.8)
 
+**Decided by the owner, 25 Dec 2026: noise-made surfaces only.** Skip everything below about scanned surfaces, image slots and
+`surface_scanned.tres`.
+
 Revision 3, 25 Dec 2026. For the agent that builds it. Replaces revision 2, which was written
 before anyone had looked at the current code.
 

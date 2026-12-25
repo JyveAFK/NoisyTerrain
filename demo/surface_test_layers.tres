@@ -25,14 +25,8 @@ patch_soft = 0.08
 [sub_resource type="Resource" id="slabs"]
 script = ExtResource("2")
 layer_name = "Slabs"
-source = 1
-tint = Color(0.8, 0.78, 0.72, 1)
-size = 3.6
+size = 5.0
 recipe = 2
-colour_image = "res://demo/surfaces/rock_tile_floor_colour.jpg"
-normal_image = "res://demo/surfaces/rock_tile_floor_normal.jpg"
-height_image = "res://demo/surfaces/rock_tile_floor_height.jpg"
-roughness_image = "res://demo/surfaces/rock_tile_floor_roughness.jpg"
 bump_height = 0.12
 patch_from = 0.59
 patch_soft = 0.07

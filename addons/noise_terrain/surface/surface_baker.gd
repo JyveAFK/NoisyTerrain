@@ -82,7 +82,7 @@ func bake_tile(vc2Slot: Vector2i, intLevel: int, vc2Page: Vector2i) -> void:
 		var colTint: Color = resLayer.tint.srgb_to_linear()
 		vc4LookArray.append(Vector4(colTint.r, colTint.g, colTint.b, resLayer.own_colour))
 		vc4RuleArray.append(Vector4(resLayer.patch_from, resLayer.patch_to, maxf(resLayer.patch_soft, 0.001),
-			_objLibrary.get_slope_scale(resLayer, intLayer) * _resSurface.bump_strength))
+			SurfaceLibrary.get_slope_scale(resLayer) * _resSurface.bump_strength))
 	_matBake.set_shader_parameter("layer_count", intLayers)
 	_matBake.set_shader_parameter("layer_place", vc4PlaceArray)
 	_matBake.set_shader_parameter("layer_look", vc4LookArray)

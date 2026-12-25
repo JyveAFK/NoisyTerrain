@@ -50,8 +50,8 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 Stage 1 only: the test scene uses it, `NoiseTerrain` does not yet.
 
 - `noise_terrain_surface.gd` (`NoiseTerrainSurface`): the settings: list of layers, how they mix, and the patch noise.
-- `noise_terrain_surface_layer.gd` (`NoiseTerrainSurfaceLayer`): one surface: noise recipe or scan images, size, bumps, colours, where it goes.
-- `surface_library.gd` (`SurfaceLibrary`): turns layers from either source into the same two texture arrays, and keeps them on disk
+- `noise_terrain_surface_layer.gd` (`NoiseTerrainSurfaceLayer`): one surface: noise recipe, size, bumps, colours, where it goes.
+- `surface_library.gd` (`SurfaceLibrary`): draws the noise-made layers into two texture arrays, and keeps them on disk
   through `TreeBakeCache`. Uses `surface_noise.gdshader` (the recipes) and `surface_pack.gdshader` (slopes, colours, gaps). Raise its
   `VERSION` after changing either shader.
 - `surface_baker.gd` (`SurfaceBaker`): draws ground tiles into two atlases with `surface_bake.gdshader`, which mixes the layers.
@@ -74,8 +74,7 @@ Stage 1 only: the test scene uses it, `NoiseTerrain` does not yet.
   edit that, not the files. The scene uses `fly_camera.gd` and `hud.gd`.
 - `impostor_lab.tscn` with `impostor_lab.gd` and `impostor_heat.gdshader`: compare impostor settings.
 - `surface_test.tscn` with `surface_test.gd`, `surface_test.gdshader` and `surface_test_layers.tres`: the ground surfaces on a flat square under
-  a low sun, from a fixed set of tiles. Its keys and timings are on screen. `surface_test_noise_slabs.tres` is swapped in for the scanned slabs with N.
-- `surfaces/`: scanned images for the demo, with their sources in `CREDITS.md`.
+  a low sun, from a fixed set of tiles. Its keys and timings are on screen.
 
 ## `tools/` (run with `godot --path . -s`; options are at the top of each file)
 
@@ -95,7 +94,7 @@ Stage 1 only: the test scene uses it, `NoiseTerrain` does not yet.
 | `tree_mix_test.gd` | Mixed kinds of tree: shares, heights, the same kind at every level, and trees placed by hand |
 | `bake_cache_test.gd` | Baked trees kept on disk: loaded exactly as baked, baked again after any change (needs a display) |
 | `field_test.gd` | Fields: hedges and walls neither lost nor doubled between cells, on the ground, only where wanted |
-| `surface_bake_test.gd` | Ground surfaces: values baked unchanged, tiles meeting, recipes repeating, scans the right way up (needs a display) |
+| `surface_bake_test.gd` | Ground surfaces: values baked unchanged, tiles meeting, recipes repeating, bumps the right way up (needs a display) |
 | `impostor_bench.gd`, `impostor_lab_shots.gd`, `surface_shots.gd`, `screenshot.gd` | Shading cost, lab shots, surface shots, demo shots (need a display) |
 
 Only `bake_cache_test.gd`, `surface_bake_test.gd`, `field_test.gd`, `tree_mix_test.gd`, `tree_wait_test.gd`, `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
