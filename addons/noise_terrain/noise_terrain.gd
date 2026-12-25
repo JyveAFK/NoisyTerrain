@@ -119,6 +119,9 @@ signal stage_started(step: int, total: int, title: String)
 @export var tree_mix: Array[NoiseTerrainTree] = []
 ## Bake the distant tree cards from the tree model (needs a display). Off = drawn conifer shape.
 @export var bake_tree_cards: bool = true
+## Keep the baked cards and impostors on disk (user://noise_terrain_cache) and load them at the next start
+## when neither the trees nor the bake settings have changed. Off = bake at every start.
+@export var cache_tree_bakes: bool = true
 ## Pushes the tree thinning further out: mid-distance cells hold the trees of cells this
 ## many levels finer. 1 = twice as far before trees thin (about 4x the trees in mid-range
 ## cells, more building work); 0 = thin as soon as the cells allow. The LIGHT profile uses 0.
@@ -257,6 +260,7 @@ var _tree_kinds: Array[TreeKind] = [TreeKind.new()] # The terrain's own tree, th
 var _tree_quick_skip: bool = true # Skip dry tree squares by their centre (not with your own tree_moisture()).
 var _tree_stride: int = 16 # Floats per tree in the tree buffer: transform, then custom data.
 var _tree_ground: Dictionary = {} # Ground colours read from the tree (ImpostorTestTrees.ground_colours()).
+var _bake_cache: TreeBakeCache = TreeBakeCache.new()
 var _tree_materials: Array[ShaderMaterial] = [] # Card and every model surface: all get the fade values.
 var _field_material: ShaderMaterial # Hedges and walls; null without fields.
 var _field_lod: int = 100 # The coarsest cell level with hedges and walls.
@@ -2058,9 +2062,25 @@ func _bake_tree_card(source: Mesh, kind: TreeKind) -> void:
 	if not bake_tree_cards or DisplayServer.get_name() == "headless":
 		print("[NoiseTerrain] tree cards: drawn conifer shape (no bake)")
 		return
-	print("[NoiseTerrain] tree cards: baking from the tree model...")
 	var height_px: int = 256
 	var width_px: int = clampi(roundi(height_px * half * 2.0 / top), 16, 512)
+	var cache_key: String = _bake_cache.key("card", source, {"width": width_px, "height": height_px}) if cache_tree_bakes else ""
+	var image: Image = _bake_cache.load_card(cache_key)
+	var from: String = "loaded from the cache,"
+	if image == null:
+		from = "baked"
+		image = await _render_tree_card(source, top, width_px, height_px)
+		if image == null:
+			return
+		_bake_cache.save_card(cache_key, image)
+	kind.card_material.set_shader_parameter("card_texture", ImageTexture.create_from_image(image))
+	kind.card_material.set_shader_parameter("use_card_texture", true)
+	print("[NoiseTerrain] tree cards: %s %dx%d from the tree model" % [from, width_px, height_px])
+
+
+## The side view for _bake_tree_card(), or null if it can't be rendered.
+func _render_tree_card(source: Mesh, top: float, width_px: int, height_px: int) -> Image:
+	print("[NoiseTerrain] tree cards: baking from the tree model...")
 	var viewport: SubViewport = SubViewport.new()
 	viewport.size = Vector2i(width_px, height_px)
 	viewport.own_world_3d = true
@@ -2096,7 +2116,7 @@ func _bake_tree_card(source: Mesh, kind: TreeKind) -> void:
 	viewport.queue_free()
 	if image == null or image.is_empty():
 		print("[NoiseTerrain] tree cards: bake failed, using the drawn conifer shape")
-		return
+		return null
 	image.convert(Image.FORMAT_RGBA8)
 	# Fill the clear pixels with the tree's average colour, so mipmaps don't darken the edges.
 	var sum: Color = Color(0, 0, 0, 0)
@@ -2109,7 +2129,7 @@ func _bake_tree_card(source: Mesh, kind: TreeKind) -> void:
 				count += 1
 	if count < 10:
 		print("[NoiseTerrain] tree cards: the bake came out empty, using the drawn conifer shape")
-		return
+		return null
 	var average: Color = sum / float(count)
 	for y: int in image.get_height():
 		for x: int in image.get_width():
@@ -2117,9 +2137,7 @@ func _bake_tree_card(source: Mesh, kind: TreeKind) -> void:
 			if c.a <= 0.5:
 				image.set_pixel(x, y, Color(average.r, average.g, average.b, 0.0))
 	image.generate_mipmaps()
-	kind.card_material.set_shader_parameter("card_texture", ImageTexture.create_from_image(image))
-	kind.card_material.set_shader_parameter("use_card_texture", true)
-	print("[NoiseTerrain] tree cards: baked %dx%d from the tree model" % [width_px, height_px])
+	return image
 
 
 ## Replaces the flat card with an octahedral impostor of the tree model, if impostor_layout is
@@ -2130,19 +2148,30 @@ func _bake_tree_impostor(source: Mesh, kind: TreeKind) -> void:
 	if DisplayServer.get_name() == "headless":
 		print("[NoiseTerrain] tree impostors: no display, using the flat card")
 		return
-	print("[NoiseTerrain] tree impostors: baking %d views..." % [impostor_views * impostor_views])
-	var baker: TreeImpostorBaker = TreeImpostorBaker.new()
-	baker.views = impostor_views
-	baker.tile_size = impostor_tile_size
-	baker.slices = impostor_slices
-	baker.triangles = impostor_triangles
-	baker.collapse_empty = impostor_collapse_empty
-	baker.blend_padding = impostor_blend
-	baker.bake_normals = impostor_normal_map
-	var imp: TreeImpostor = await baker.bake(source, self)
+	var cache_key: String = ""
+	if cache_tree_bakes:
+		cache_key = _bake_cache.key("impostor", source, {"views": impostor_views, "tile": impostor_tile_size, "slices": impostor_slices,
+			"triangles": impostor_triangles, "collapse": impostor_collapse_empty, "blend": impostor_blend, "normals": impostor_normal_map})
+		if cache_key.is_empty():
+			print("[NoiseTerrain] tree cache: this tree has a material that can't be checked for changes, so it is baked at every start")
+	var imp: TreeImpostor = _bake_cache.load_impostor(cache_key)
+	var from: String = "loaded from the cache"
 	if imp == null:
-		print("[NoiseTerrain] tree impostors: bake failed, using the flat card")
-		return
+		from = "baked"
+		print("[NoiseTerrain] tree impostors: baking %d views..." % [impostor_views * impostor_views])
+		var baker: TreeImpostorBaker = TreeImpostorBaker.new()
+		baker.views = impostor_views
+		baker.tile_size = impostor_tile_size
+		baker.slices = impostor_slices
+		baker.triangles = impostor_triangles
+		baker.collapse_empty = impostor_collapse_empty
+		baker.blend_padding = impostor_blend
+		baker.bake_normals = impostor_normal_map
+		imp = await baker.bake(source, self)
+		if imp == null:
+			print("[NoiseTerrain] tree impostors: bake failed, using the flat card")
+			return
+		_bake_cache.save_impostor(cache_key, imp)
 	var layout: int = int(impostor_layout) - 1
 	var material: ShaderMaterial = ShaderMaterial.new()
 	material.shader = load(_SHADERS + "tree_impostor.gdshader")
@@ -2152,9 +2181,9 @@ func _bake_tree_impostor(source: Mesh, kind: TreeKind) -> void:
 	_tree_materials.push_front(material)
 	kind.card = imp.make_mesh(layout)
 	kind.impostor = imp
-	print("[NoiseTerrain] tree impostors: %s, %d views about %.0f degrees apart, atlas %d px%s, %d triangles per tree, baked in %.1f s" % [
+	print("[NoiseTerrain] tree impostors: %s, %d views about %.0f degrees apart, atlas %d px%s, %d triangles per tree, %s in %.2f s" % [
 		imp.layouts[layout].name, imp.frame_count(), imp.view_step_degrees(), imp.views * imp.tile_size,
-		" + normal map" if imp.normal_atlas != null else "", imp.triangle_count(layout), imp.bake_seconds])
+		" + normal map" if imp.normal_atlas != null else "", imp.triangle_count(layout), from, imp.bake_seconds])
 
 
 ## The baked impostor of one kind of tree (0 = the terrain's own), or null when it uses the flat card.

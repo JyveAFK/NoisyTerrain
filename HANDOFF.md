@@ -246,7 +246,7 @@ at 16 px: triangles 33%, bands 43%; conifer 45% and 55%). A later step could swi
 distance.
 
 A normal atlas was added later (`impostor_normal_map`, on by default). Not done: a depth atlas, per-distance
-layout switching, saving a baked impostor to disk, real GPU timings on the owner's machine.
+layout switching, real GPU timings on the owner's machine.
 
 ## Ground colours from the trees, and hedgerows (21 Dec 2026)
 
@@ -402,3 +402,17 @@ the terrain's own tree); this replaced `_tree_model`, `_tree_card`, `_tree_card_
 - `plant_trees()` uses the same materials, so those trees get the same distances and dissolves.
 
 Checked on Godot 4.8 with software rendering. Not checked: a real GPU, a web export.
+
+## Baked trees kept on disk (25 Dec 2026)
+
+`cache_tree_bakes` on `NoiseTerrain`. `TreeBakeCache` saves each kind's flat card and impostor in `user://noise_terrain_cache`.
+
+- The file name is a hash of the mesh arrays, every saved property of its materials (texture pixels too), the bake settings,
+  the renderer, the Godot version and `VERSION`. It can't see changes to the bake code: raise `VERSION` for those.
+- All four layouts are in one bake, so changing only `impostor_layout` loads the same file.
+- A tree with a `ShaderMaterial` is never kept: its includes and global values can't all be hashed.
+- A bake with a blank view is not kept, or one failed render would come back at every start.
+- The impostor lab and `impostor_bench.gd` still bake every time.
+
+One conifer with software rendering: trees ready in about 2 s when baked, under 0.1 s when loaded. Checked with
+`bake_cache_test.gd` on Godot 4.8 in Forward+ and Compatibility. Not checked: a real GPU, a web export.

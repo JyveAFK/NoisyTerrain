@@ -274,6 +274,12 @@ Settings on `NoiseTerrain` (Tree impostors group):
 - `impostor_normal_map`: bake a normal map with the impostor so distant trees are lit leaf by leaf like the models, not as one flat card (on by default; doubles the atlas memory and adds three texture reads). The lab has the same toggle.
 
 The bake needs a display (about 1 to 3 s); headless runs keep the flat card.
+
+**Bakes are kept on disk** (`cache_tree_bakes`, on by default) in `user://noise_terrain_cache`, so the next start loads them
+instead. A tree is baked again by itself when its model, materials, textures or bake settings change, or the renderer or
+Godot version does. The oldest files go once they pass 100 MB, and the folder is safe to delete. A tree with a shader of
+your own is baked at every start, because changes to it can't all be seen.
+
 `get_tree_impostor()` returns the baked `TreeImpostor`.
 
 **Impostor lab** (`demo/impostor_lab.tscn`): load a tree (presets, a mesh resource, or any
@@ -330,6 +336,7 @@ To try it on desktop: `godot --rendering-method gl_compatibility --path .`
 - `tools/tree_ground_test.gd` checks hedgerows from `tree_moisture()`, the ground colours read from trees and the shade under them.
 - `tools/tree_mix_test.gd` checks mixed kinds of tree and `plant_trees()`.
 - `tools/field_test.gd` checks fields, hedges and walls.
+- `tools/bake_cache_test.gd` checks the baked trees kept on disk (needs a display).
 - `tools/tree_coverage.gd` measures tree coverage by distance, to compare density settings.
 - `tools/cache_test.gd`: round trip reuse, keep distance and memory limit (`-- --cache-mb=10`),
   hover flicker at a split boundary, floating origin with kept cells.
