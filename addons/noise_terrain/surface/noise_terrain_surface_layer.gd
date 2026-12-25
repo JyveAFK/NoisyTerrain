@@ -1,14 +1,12 @@
 class_name NoiseTerrainSurfaceLayer
 extends Resource
-## One ground surface, such as loose rock or stone slabs: what it is made from, how big and bumpy it
+## One ground surface, such as loose rock or stone slabs, made from noise: its recipe, how big and bumpy it
 ## is, its colours, and where it goes. List some in NoiseTerrainSurface's `layers`.
 
-enum Source { NOISE, SCANNED }
 ## What a noise-made surface looks like. The order matches the RECIPE_ numbers in surface_noise.gdshader.
 enum Recipe { LOOSE_ROCK, GRAVEL, SLABS }
 
 @export var layer_name: String = "Surface"
-@export var source: Source = Source.NOISE
 ## Metres covered by one repeat of the texture.
 @export_range(0.5, 32.0, 0.1) var size: float = 4.0
 ## How much of its own colour the surface keeps. 0 = it only makes the ground's own colour lighter and
@@ -16,24 +14,13 @@ enum Recipe { LOOSE_ROCK, GRAVEL, SLABS }
 @export_range(0.0, 1.0) var own_colour: float = 1.0
 @export var tint: Color = Color.WHITE
 
-@export_group("Noise-made")
-## Also used in place of a scanned surface whose files are missing.
+@export_group("Shape and colours")
 @export var recipe: Recipe = Recipe.LOOSE_ROCK
-## Metres from the lowest to the highest point of a noise-made surface.
+## Metres from the lowest to the highest point.
 @export_range(0.0, 1.0, 0.005) var bump_height: float = 0.14
 @export var noise_seed: int = 1
 ## Colours from the bottom of the gaps (left) to the palest stones (right). Empty = the recipe's own.
 @export var gradient: Gradient
-
-@export_group("Scanned")
-@export_file("*.png", "*.jpg", "*.jpeg", "*.webp") var colour_image: String = ""
-@export_file("*.png", "*.jpg", "*.jpeg", "*.webp") var normal_image: String = ""
-@export_file("*.png", "*.jpg", "*.jpeg", "*.webp") var height_image: String = ""
-@export_file("*.png", "*.jpg", "*.jpeg", "*.webp") var roughness_image: String = ""
-## Tick for DirectX normal maps (green points down). Leave off for OpenGL ones.
-@export var flip_green: bool = false
-## Strength of the scan's bumps. 1 = as scanned.
-@export_range(0.0, 4.0, 0.05) var normal_strength: float = 1.0
 
 @export_group("Where it goes")
 ## The surface shows where the patch noise (0 to 1) is between these two...
