@@ -1,6 +1,7 @@
 extends SceneTree
 ## Checks the ground surfaces of stage 1 (addons/noise_terrain/surface/): known values go through the bake
-## unchanged, tiles agree along their edges, recipes repeat without a line, bumps are the
+## unchanged, tiles agree along their edges, recipes repeat without a line and
+## those repeats are hidden, bumps are the
 ## right way up, and packed layers load exactly as made. Fails with an exit code.
 ## Needs a display (it renders). Run: godot --path . -s tools/surface_bake_test.gd
 ## Run it once more with --rendering-method gl_compatibility.
@@ -56,6 +57,7 @@ func _run() -> void:
 	_clear()
 	await _test_alone()
 	await _test_mixing()
+	await _test_break_up()
 	await _test_recipes()
 	_clear()
 	DirAccess.remove_absolute(_strFolder)
@@ -67,6 +69,7 @@ func _test_alone() -> void:
 	var objLibrary: SurfaceLibrary = _make_library()
 	var resRock: NoiseTerrainSurfaceLayer = NoiseTerrainSurfaceLayer.new()
 	resRock.layer_name = "Rock"
+	resRock.break_up = NoiseTerrainSurfaceLayer.BreakUp.NONE
 	resRock.size = 2.0 # So that a tile of 1 m has exactly the pixels of a 512 texture.
 	var resSurface: NoiseTerrainSurface = _make_surface([resRock])
 	await objLibrary.build(resSurface)
@@ -105,6 +108,7 @@ func _test_mixing() -> void:
 	var resHidden: NoiseTerrainSurfaceLayer = NoiseTerrainSurfaceLayer.new()
 	resHidden.layer_name = "Hidden slabs"
 	resHidden.recipe = NoiseTerrainSurfaceLayer.Recipe.SLABS
+	resHidden.break_up = NoiseTerrainSurfaceLayer.BreakUp.CUT
 	resHidden.patch_from = 1.9
 	var resSurface: NoiseTerrainSurface = _make_surface([resRock, resHidden])
 	await objLibrary.build(resSurface)
@@ -129,6 +133,40 @@ func _test_mixing() -> void:
 				fltWorst = maxf(fltWorst, _apart(imgAtlas.get_pixel(SurfaceBaker.PAGE_PIXELS + SurfaceBaker.BORDER_PIXELS + intX, intY),
 						imgAtlas.get_pixel(SurfaceBaker.TILE_PIXELS + SurfaceBaker.BORDER_PIXELS + intX, intY)))
 	_expect(fltWorst < 0.05, "neighbouring tiles agree along their edge (%.4f apart)" % fltWorst)
+
+
+## Bakes two places exactly one texture apart, a long way out. They must match only if repeats are not hidden.
+func _test_break_up() -> void:
+	var objLibrary: SurfaceLibrary = _make_library()
+	var resLayer: NoiseTerrainSurfaceLayer = NoiseTerrainSurfaceLayer.new()
+	resLayer.layer_name = "Repeats"
+	resLayer.recipe = NoiseTerrainSurfaceLayer.Recipe.SLABS
+	resLayer.size = 4.0
+	var resSurface: NoiseTerrainSurface = _make_surface([resLayer])
+	await objLibrary.build(resSurface)
+	var vc2PageArray: Array[Vector2i] = [Vector2i(-25000, 30000), Vector2i(-24999, 30000)]
+	var fltPlainLight: float = 0.0
+	for strBreak: String in NoiseTerrainSurfaceLayer.BreakUp:
+		resLayer.break_up = NoiseTerrainSurfaceLayer.BreakUp[strBreak]
+		var imgColour: Image = _bake(resSurface, objLibrary, vc2PageArray, 2)[0]
+		var fltApart: float = 0.0
+		var fltLight: float = 0.0
+		var intCount: int = 0
+		for intY: int in range(4, 260, 5):
+			for intX: int in range(4, 260, 5):
+				var colOne: Color = imgColour.get_pixel(intX, intY)
+				var colTwo: Color = imgColour.get_pixel(intX + SurfaceBaker.TILE_PIXELS, intY)
+				fltApart += absf(colOne.g - colTwo.g)
+				fltLight += (colOne.g + colTwo.g) * 0.5
+				intCount += 1
+		fltApart /= float(intCount)
+		fltLight /= float(intCount)
+		if resLayer.break_up == NoiseTerrainSurfaceLayer.BreakUp.NONE:
+			fltPlainLight = fltLight
+			_expect(fltApart < 0.001, "NONE repeats (%.4f apart)" % fltApart)
+		else:
+			_expect(fltApart > 0.02, "%s hides the repeat (%.4f apart)" % [strBreak, fltApart])
+			_expect(absf(fltLight - fltPlainLight) < 0.03, "%s keeps the surface as light (%.3f, %.3f)" % [strBreak, fltLight, fltPlainLight])
 
 
 ## Compares the step in height across the texture's edges with the steps right beside them.

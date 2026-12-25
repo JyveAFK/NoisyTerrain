@@ -425,8 +425,12 @@ was changed, so the terrain is as before.
 - All three surfaces are noise-made. The owner wants noise-made materials only (25 Dec 2026), so support for scanned images was
   taken out again after stage 1. Skip the scanned parts of the plan.
 - The test scene bakes 256 tiles once: four levels of 8 x 8 pages round the middle. The lookup is worked out in its shader; stage 2 replaces it.
-- Placement is by patch noise only. Height, steepness and moisture wait for the terrain (stage 3), anti-tiling for stage 4: until then
-  each texture visibly repeats every 3 to 5 m from above.
+- Placement is by patch noise only. Height, steepness and moisture wait for the terrain (stage 3).
+- **Hiding the repeats** was moved up from stage 4, as the owner saw them at once. `read_layer()` in `surface_bake.gdshader` cuts the ground into
+  patches on a slanted grid and gives each its own piece of the texture. `BreakUp.MIX` also turns them and mixes the three nearest,
+  letting stones win over soil. `CUT`, for slabs, keeps the direction, shifts by whole rows and puts a crack on the edge, so a slab
+  cut in two looks broken. The patches are numbered in whole numbers on the CPU side, so this holds far from the origin. It happens
+  only while baking: drawing the ground costs the same. Baking a tile took about 4 to 5 ms with software rendering, against 1.5 before.
 
 Different from the plan:
 
