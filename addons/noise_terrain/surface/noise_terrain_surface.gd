@@ -1,7 +1,7 @@
 class_name NoiseTerrainSurface
 extends Resource
 ## Detailed ground surfaces: the list of layers and how they are mixed. The plan is in planTextures.md.
-## Stage 1: only demo/surface_test.tscn uses this so far. NoiseTerrain has no slot for it yet.
+## Stage 2: only demo/surface_test.tscn uses this so far. NoiseTerrain has no slot for it yet.
 
 ## The most layers the bake shader takes. The same number is in surface_bake.gdshader.
 const MAX_LAYERS: int = 8
@@ -11,6 +11,16 @@ const MAX_LAYERS: int = 8
 @export_enum("512:512", "1024:1024", "2048:2048") var texture_size: int = 1024
 ## Finer steps in the baked tiles, for twice the memory.
 @export var half_float: bool = true
+
+@export_group("Tiles")
+## How far the detail reaches (m). It fades to plain ground over the last third.
+@export_range(100.0, 900.0) var reach: float = 900.0
+## Tiles made per frame at most. More catches up sooner after a turn, fewer keeps the frame rate steadier.
+@export_range(1, 32) var tiles_per_frame: int = 4
+## Tiles kept, each way. With fewer than the view needs, the ground gets a little coarser. 10 is the least for the full reach.
+@export_enum("10 x 10:10", "12 x 12:12", "16 x 16:16") var atlas_slots: int = 16
+## Samples along the ground per pixel. More keeps low views sharper, and costs drawing time.
+@export_enum("1:1", "2:2", "4:4") var slant_samples: int = 4
 
 @export_group("Mixing")
 ## How much the layers' own heights decide which one shows where they meet: 0 = a plain fade,

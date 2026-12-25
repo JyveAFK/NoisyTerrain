@@ -447,4 +447,32 @@ Traps found, besides those in the plan:
 - `%` of a negative whole number in a shader differs between renderers. Add a multiple first.
 
 Checked on Godot 4.8 with software rendering, Forward+ and desktop Compatibility: `surface_bake_test.gd`, and renders by eye. RGBA8 atlases (136 MB, against 272 MB) looked the same in the start view: under 1 step of 255
-apart on average. Compatibility draws the scene darker; a plain grey material does the same there. Not checked: a real GPU, a web export, speed.
+apart on average. Compatibility drew the scene darker (a mistake, corrected in stage 2). Not checked: a real GPU, a web export, speed.
+
+## Ground surfaces, stage 2 (25 Dec 2026)
+
+Stage 2 of `planTextures.md`: tiles that follow the camera, still only in `demo/surface_test.tscn`. No terrain script or shader was changed.
+
+- `SurfaceStream` is what stage 3 should use: `await start(surface)`, `add_material()` for each ground material, `update(camera, origin)` each frame.
+- Ten times a second, `SurfacePages.pick()` walks from the coarsest pages in view down to the level the pixels need. Up to `tiles_per_frame` (4)
+  missing tiles are baked a frame, coarsest first, so a coarser tile always stands in until the fine one is there.
+- When more is needed than fits, `fltCoarser` rises by small steps and everything gets a little coarser. The shader gets the same number.
+- The shader and the picker each work out the level, one from the pixel's size and the other from distances. Keep the two sums alike.
+  `surface_shots.gd -- --missing` paints the ground red where they disagree or a tile is missing.
+
+Different from the plan:
+
+- **Nine levels, up to 256 m pages,** not eight. With 128 m as the coarsest, about 70 of the 256 slots went to the far ground.
+- A 1080p view needs about 230 tiles, not 100: four samples along the slant ask for finer levels. Turning right round therefore bakes most
+  of them again (about 180). Fewer `slant_samples` need fewer tiles.
+- `atlas_slots` starts at 10 x 10. The plan's 8 x 8 for LIGHT has not been tried, and would need a shorter `reach`.
+- Pages of 128 m and up take 16 or 32 field steps, so that their patches match the finer levels. In stage 3 those steps sample the terrain too: measure it.
+- The picker knows only a flat ground at height 0. Stage 3 has to give it the height above the terrain, and hills in view.
+
+Trap found: **Compatibility takes `ALBEDO` in sRGB** (`OUTPUT_IS_SRGB` is true) and leaves `source_color` uniforms in sRGB. Linear colours,
+as the atlas gives, must go through `surface_to_srgb()`, or the ground comes out much too dark. Stage 1 had that fault.
+
+Checked on Godot 4.8 with software rendering: `surface_pages_test.gd` (headless; no holes at 120 and 916 m/s, 2 to 400 m up, at 60 frames a second and
+4 tiles a frame), `surface_bake_test.gd` and shots by eye in Forward+ and desktop Compatibility, flights past an origin shift, and
+a jump to 400 km. Choosing tiles took about 0.6 ms ten times a second in the scene. Not checked: a real GPU, so neither the
+cost of drawing nor of baking 4 tiles a frame is known; a web export.

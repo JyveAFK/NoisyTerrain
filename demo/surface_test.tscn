@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://demo/surface_test.gd" id="1"]
 [ext_resource type="Script" path="res://demo/fly_camera.gd" id="2"]
 [ext_resource type="Resource" path="res://demo/surface_test_layers.tres" id="3"]
+[ext_resource type="Script" path="res://addons/noise_terrain/surface/surface_debug.gd" id="4"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_material"]
 sky_top_color = Color(0.2, 0.29, 0.45, 1)
@@ -21,7 +22,9 @@ ambient_light_energy = 0.7
 tonemap_mode = 2
 
 [sub_resource type="PlaneMesh" id="square"]
-size = Vector2(64, 64)
+size = Vector2(6000, 6000)
+subdivide_width = 60
+subdivide_depth = 60
 
 [node name="SurfaceTest" type="Node3D"]
 script = ExtResource("1")
@@ -50,3 +53,13 @@ offset_left = 12.0
 offset_top = 8.0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
+
+[node name="Pictures" type="HBoxContainer" parent="HUD"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = -252.0
+offset_bottom = -12.0
+grow_vertical = 0
+script = ExtResource("4")
