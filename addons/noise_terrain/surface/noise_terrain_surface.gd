@@ -1,0 +1,41 @@
+class_name NoiseTerrainSurface
+extends Resource
+## Detailed ground surfaces: the list of layers and how they are mixed. The plan is in planTextures.md.
+## Stage 1: only demo/surface_test.tscn uses this so far. NoiseTerrain has no slot for it yet.
+
+## The most layers the bake shader takes. The same number is in surface_bake.gdshader.
+const MAX_LAYERS: int = 8
+
+@export var layers: Array[NoiseTerrainSurfaceLayer] = []
+## Pixels across one layer's texture.
+@export_enum("512:512", "1024:1024", "2048:2048") var texture_size: int = 1024
+## Finer steps in the baked tiles, for twice the memory.
+@export var half_float: bool = true
+
+@export_group("Mixing")
+## How much the layers' own heights decide which one shows where they meet: 0 = a plain fade,
+## 1 = stones stand out of the sand.
+@export_range(0.0, 1.0) var height_blend: float = 1.0
+## How sharp the edges between two layers are.
+@export_range(1.0, 16.0) var sharpness: float = 5.0
+## Strength of all bumps.
+@export_range(0.0, 3.0) var bump_strength: float = 1.0
+
+@export_group("Patches")
+## Decides which surface is where. Empty = a default made from the next two.
+@export var patch_noise: FastNoiseLite
+@export var patch_seed: int = 1
+## Metres across one patch, roughly.
+@export var patch_size: float = 40.0
+
+
+## The patch noise to use. Get it once and keep it: it is made anew each time if the slot is empty.
+func make_patch_noise() -> FastNoiseLite:
+	if patch_noise != null:
+		return patch_noise
+	var objNoise: FastNoiseLite = FastNoiseLite.new()
+	objNoise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	objNoise.seed = patch_seed
+	objNoise.frequency = 1.0 / maxf(patch_size, 0.1)
+	objNoise.fractal_octaves = 4
+	return objNoise

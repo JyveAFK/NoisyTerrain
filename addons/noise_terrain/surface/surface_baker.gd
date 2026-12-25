@@ -1,0 +1,109 @@
+class_name SurfaceBaker
+extends RefCounted
+## Bakes ground tiles: mixes the layers of a NoiseTerrainSurface into a slot of two atlases at once.
+## - Colour atlas: square root of the colour (rgb), share of own colour (a).
+## - Relief atlas: slope x, slope z, roughness, cavity. In RGBA8 the slopes are packed as s / (1 + |s|).
+## A page of level k is a square of 2^k metres. Pages are named by whole numbers, in world coordinates.
+## Every call that draws tiles is in here, because Godot 4.8 marks blit_rect_multi() as experimental.
+
+## These three are also in surface_bake.gdshader.
+const PAGE_PIXELS: int = 256
+## Extra pixels on each side of a tile, so that smooth filtering never reads the tile next to it.
+const BORDER_PIXELS: int = 4
+const FIELD_STEPS: int = 8
+const TILE_PIXELS: int = PAGE_PIXELS + 2 * BORDER_PIXELS
+## Coarser levels end up this much rougher per level, in place of the bumps they can't show.
+const ROUGHER_PER_LEVEL: float = 0.06
+
+var _resSurface: NoiseTerrainSurface
+var _objLibrary: SurfaceLibrary
+var _objPatchNoise: FastNoiseLite
+var _matBake: ShaderMaterial = ShaderMaterial.new()
+var _texColour: DrawableTexture2D = DrawableTexture2D.new()
+var _texExtraArray: Array[DrawableTexture2D] = []
+var _texSourceArray: Array[Texture2D] = []
+
+
+static func get_page_size(intLevel: int) -> float:
+	return pow(2.0, float(intLevel))
+
+
+## Makes empty atlases of this many slots each way. The library must have been built already.
+func setup(resSurface: NoiseTerrainSurface, objLibrary: SurfaceLibrary, vc2Slots: Vector2i) -> void:
+	_resSurface = resSurface
+	_objLibrary = objLibrary
+	_objPatchNoise = resSurface.make_patch_noise()
+	var intFormat: DrawableTexture2D.DrawableFormat = DrawableTexture2D.DRAWABLE_FORMAT_RGBAH if resSurface.half_float \
+			else DrawableTexture2D.DRAWABLE_FORMAT_RGBA8
+	var vc2Size: Vector2i = vc2Slots * TILE_PIXELS
+	_texColour.setup(vc2Size.x, vc2Size.y, intFormat, Color(0.0, 0.0, 0.0, 0.0))
+	var texRelief: DrawableTexture2D = DrawableTexture2D.new()
+	texRelief.setup(vc2Size.x, vc2Size.y, intFormat, Color(0.0, 0.0, 0.0, 0.0))
+	_texExtraArray = [texRelief]
+	var imgWhite: Image = Image.create_empty(4, 4, false, Image.FORMAT_RGBA8)
+	imgWhite.fill(Color.WHITE)
+	_texSourceArray = [ImageTexture.create_from_image(imgWhite)]
+	_matBake.shader = load("res://addons/noise_terrain/surface/surface_bake.gdshader")
+	_matBake.set_shader_parameter("colour_layers", objLibrary.get_colour_array())
+	_matBake.set_shader_parameter("relief_layers", objLibrary.get_relief_array())
+	_matBake.set_shader_parameter("pack_slopes", not resSurface.half_float)
+
+
+func get_colour_atlas() -> DrawableTexture2D:
+	return _texColour
+
+
+func get_relief_atlas() -> DrawableTexture2D:
+	return _texExtraArray[0]
+
+
+## Memory of both atlases on the graphics card, in MB.
+func get_memory_mb() -> float:
+	var fltPixels: float = float(_texColour.get_width()) * float(_texColour.get_height())
+	return fltPixels * 2.0 * (8.0 if _resSurface.half_float else 4.0) / 1048576.0
+
+
+## Draws one page into one slot. Reads the surface's settings afresh each time.
+func bake_tile(vc2Slot: Vector2i, intLevel: int, vc2Page: Vector2i) -> void:
+	var fltPageSize: float = get_page_size(intLevel)
+	# In 64-bit here: large world positions would shimmer in a shader.
+	var fltCornerX: float = float(vc2Page.x) * fltPageSize
+	var fltCornerZ: float = float(vc2Page.y) * fltPageSize
+	var vc4PlaceArray: PackedVector4Array = PackedVector4Array()
+	var vc4LookArray: PackedVector4Array = PackedVector4Array()
+	var vc4RuleArray: PackedVector4Array = PackedVector4Array()
+	var intLayers: int = mini(_resSurface.layers.size(), NoiseTerrainSurface.MAX_LAYERS)
+	for intLayer: int in intLayers:
+		var resLayer: NoiseTerrainSurfaceLayer = _resSurface.layers[intLayer]
+		var fltSize: float = maxf(resLayer.size, 0.01)
+		var fltShrink: float = (fltPageSize / float(PAGE_PIXELS)) / (fltSize / float(_resSurface.texture_size))
+		vc4PlaceArray.append(Vector4(fposmod(fltCornerX, fltSize) / fltSize, fposmod(fltCornerZ, fltSize) / fltSize,
+			fltPageSize / fltSize, maxf(log(fltShrink) / log(2.0), 0.0)))
+		var colTint: Color = resLayer.tint.srgb_to_linear()
+		vc4LookArray.append(Vector4(colTint.r, colTint.g, colTint.b, resLayer.own_colour))
+		vc4RuleArray.append(Vector4(resLayer.patch_from, resLayer.patch_to, maxf(resLayer.patch_soft, 0.001),
+			_objLibrary.get_slope_scale(resLayer, intLayer) * _resSurface.bump_strength))
+	_matBake.set_shader_parameter("layer_count", intLayers)
+	_matBake.set_shader_parameter("layer_place", vc4PlaceArray)
+	_matBake.set_shader_parameter("layer_look", vc4LookArray)
+	_matBake.set_shader_parameter("layer_rule", vc4RuleArray)
+	_matBake.set_shader_parameter("height_blend", _resSurface.height_blend)
+	_matBake.set_shader_parameter("sharpness", _resSurface.sharpness)
+	_matBake.set_shader_parameter("coarse_roughness", minf(float(intLevel) * ROUGHER_PER_LEVEL, 0.5))
+	_matBake.set_shader_parameter("fields", _make_field_patch(fltCornerX, fltCornerZ, fltPageSize))
+	_texColour.blit_rect_multi(Rect2i(vc2Slot * TILE_PIXELS, Vector2i(TILE_PIXELS, TILE_PIXELS)), _texSourceArray,
+			_texExtraArray, Color.WHITE, 0, _matBake)
+
+
+## What the ground is like across a page: FIELD_STEPS steps, plus one on each side for the border. Samples
+## sit on the same world positions as the next page's, so tiles agree along their edges.
+## Only patch noise so far. Height, steepness and moisture come with the terrain, in stage 3.
+func _make_field_patch(fltCornerX: float, fltCornerZ: float, fltPageSize: float) -> ImageTexture:
+	var intSamples: int = FIELD_STEPS + 3
+	var fltStep: float = fltPageSize / float(FIELD_STEPS)
+	var imgFields: Image = Image.create_empty(intSamples, intSamples, false, Image.FORMAT_RGBAH)
+	for intZ: int in intSamples:
+		for intX: int in intSamples:
+			var fltNoise: float = _objPatchNoise.get_noise_2d(fltCornerX + float(intX - 1) * fltStep, fltCornerZ + float(intZ - 1) * fltStep)
+			imgFields.set_pixel(intX, intZ, Color(clampf(0.5 + 0.5 * fltNoise, 0.0, 1.0), 0.0, 0.0, 1.0))
+	return ImageTexture.create_from_image(imgFields)
