@@ -11,6 +11,8 @@ const SLOTS: int = 16
 const LOWEST: float = 0.25
 
 @export var surface: NoiseTerrainSurface
+## Noise-made slabs, to compare with the scanned ones in `surface`.
+@export var other_slabs: NoiseTerrainSurfaceLayer
 @export var tiles_per_frame: int = 4
 ## The sun's height above the horizon and its direction (degrees).
 @export var sun_height: float = 16.0
@@ -114,6 +116,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if bolReady:
 				surface.half_float = not surface.half_float
 				rebuild()
+		KEY_N:
+			if bolReady:
+				swap_slabs()
+
+
+## Puts the other kind of slabs in place of the last layer, and keeps that one for swapping back.
+func swap_slabs() -> void:
+	var intLast: int = surface.layers.size() - 1
+	var resShown: NoiseTerrainSurfaceLayer = surface.layers[intLast]
+	surface.layers[intLast] = other_slabs
+	other_slabs = resShown
+	rebuild()
 
 
 func _process(fltDelta: float) -> void:
@@ -128,6 +142,6 @@ func _process(fltDelta: float) -> void:
 	var strState: String = _strStage
 	if bolReady:
 		strState = "atlases %.0f MB (%s)   %.2f ms to bake a tile" % [_objBaker.get_memory_mb(), "half float" if surface.half_float else "8 bit", _fltTileMs]
-	_nodInfo.text = "%d fps   drawing %.2f ms on the graphics card\n%s\nsun %d° high\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed\nArrows: sun   G: plain grey   L: tile levels   F: half float or 8 bit   H: hide this" % [
+	_nodInfo.text = "%d fps   drawing %.2f ms on the graphics card\n%s\nsun %d° high\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed\nArrows: sun   G: plain grey   L: tile levels   F: half float or 8 bit   N: scanned or noise-made slabs   H: hide this" % [
 		Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
 		strState, roundi(sun_height)]

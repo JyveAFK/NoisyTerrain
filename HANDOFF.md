@@ -422,8 +422,8 @@ One conifer with software rendering: trees ready in about 2 s when baked, under 
 Stage 1 of `planTextures.md`: loose rock, gravel and slabs on a flat square, in `demo/surface_test.tscn`. No existing script or shader
 was changed, so the terrain is as before.
 
-- Rock and gravel are noise-made. Slabs is set up as a scanned layer without files, so its noise recipe stands in: the download
-  sites were blocked where this was built. Fill in its image slots in `surface_test_layers.tres` to try a scan.
+- Rock and gravel are noise-made. Slabs is a scan from Poly Haven (`demo/surfaces/CREDITS.md`), shown at 3.6 m where the real
+  one is 1.96 m, and tinted darker. N swaps in noise-made slabs to compare.
 - The test scene bakes 256 tiles once: four levels of 8 x 8 pages round the middle. The lookup is worked out in its shader; stage 2 replaces it.
 - Placement is by patch noise only. Height, steepness and moisture wait for the terrain (stage 3), anti-tiling for stage 4: until then
   each texture visibly repeats every 3 to 5 m from above.
@@ -442,6 +442,5 @@ Traps found, besides those in the plan:
 - **Compatibility: `Texture2DArray.get_layer_data()` cuts negative numbers off** in half-float textures. Only reading back does; shaders get them.
 - `%` of a negative whole number in a shader differs between renderers. Add a multiple first.
 
-Checked on Godot 4.8 with software rendering, Forward+ and desktop Compatibility: `surface_bake_test.gd`, and renders by eye. The scan path was
-tested with a made-up dome, not a real scan. RGBA8 atlases (136 MB, against 272 MB) looked the same in the start view: under 1 step of 255
+Checked on Godot 4.8 with software rendering, Forward+ and desktop Compatibility: `surface_bake_test.gd`, and renders by eye. RGBA8 atlases (136 MB, against 272 MB) looked the same in the start view: under 1 step of 255
 apart on average. Compatibility draws the scene darker; a plain grey material does the same there. Not checked: a real GPU, a web export, speed.

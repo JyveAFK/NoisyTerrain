@@ -1,6 +1,6 @@
 extends SceneTree
 ## Screenshots of the surface test scene to user://shots. Needs a display.
-## godot --path . -s tools/surface_shots.gd [-- --only=low,grey] [--eight-bit] [--no-cache]
+## godot --path . -s tools/surface_shots.gd [-- --only=low,grey] [--eight-bit] [--noise-slabs] [--no-cache]
 ## "--view=name:x:y:z:pitch:yaw" takes your own views instead (repeatable).
 
 # Name, camera position, camera angles, plain grey, sun height.
@@ -28,6 +28,8 @@ func _run() -> void:
 			strOnlyArray = strOption.trim_prefix("--only=").split(",")
 		elif strOption == "--eight-bit":
 			nodScene.surface.half_float = false
+		elif strOption == "--noise-slabs":
+			nodScene.surface.layers[-1] = nodScene.other_slabs
 		elif strOption == "--no-cache":
 			nodScene._objLibrary.use_cache = false
 		elif strOption.begins_with("--view="):

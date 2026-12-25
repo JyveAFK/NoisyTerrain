@@ -74,7 +74,8 @@ Stage 1 only: the test scene uses it, `NoiseTerrain` does not yet.
   edit that, not the files. The scene uses `fly_camera.gd` and `hud.gd`.
 - `impostor_lab.tscn` with `impostor_lab.gd` and `impostor_heat.gdshader`: compare impostor settings.
 - `surface_test.tscn` with `surface_test.gd`, `surface_test.gdshader` and `surface_test_layers.tres`: the ground surfaces on a flat square under
-  a low sun, from a fixed set of tiles. Its keys and timings are on screen.
+  a low sun, from a fixed set of tiles. Its keys and timings are on screen. `surface_test_noise_slabs.tres` is swapped in for the scanned slabs with N.
+- `surfaces/`: scanned images for the demo, with their sources in `CREDITS.md`.
 
 ## `tools/` (run with `godot --path . -s`; options are at the top of each file)
 
