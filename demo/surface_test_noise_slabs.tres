@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="NoiseTerrainSurfaceLayer" format=3]
+
+[ext_resource type="Script" path="res://addons/noise_terrain/surface/noise_terrain_surface_layer.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+layer_name = "Slabs"
+size = 5.0
+recipe = 2
+bump_height = 0.12
+patch_from = 0.59
+patch_soft = 0.07
