@@ -10,6 +10,7 @@ var _varShotArray: Array[Array] = [
 	["low", Vector3(0.0, 0.6, 3.5), Vector3(-12.0, 0.0, 0.0), false, 10.0],
 	["above", Vector3(0.0, 14.0, 0.0), Vector3(-90.0, 0.0, 0.0), false, 16.0],
 	["above_grey", Vector3(0.0, 14.0, 0.0), Vector3(-90.0, 0.0, 0.0), true, 16.0],
+	["high", Vector3(-6.0, 15.0, 14.0), Vector3(-45.0, -20.0, 0.0), false, 16.0],
 	["whole", Vector3(0.0, 56.0, 0.0), Vector3(-90.0, 0.0, 0.0), false, 16.0],
 ]
 

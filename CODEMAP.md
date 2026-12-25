@@ -54,7 +54,8 @@ Stage 1 only: the test scene uses it, `NoiseTerrain` does not yet.
 - `surface_library.gd` (`SurfaceLibrary`): draws the noise-made layers into two texture arrays, and keeps them on disk
   through `TreeBakeCache`. Uses `surface_noise.gdshader` (the recipes) and `surface_pack.gdshader` (slopes, colours, gaps). Raise its
   `VERSION` after changing either shader.
-- `surface_baker.gd` (`SurfaceBaker`): draws ground tiles into two atlases with `surface_bake.gdshader`, which mixes the layers.
+- `surface_baker.gd` (`SurfaceBaker`): draws ground tiles into two atlases with `surface_bake.gdshader`, which mixes the layers and hides
+  the repeats of their textures (`break_up` on a layer).
 
 **`shaders/`**
 

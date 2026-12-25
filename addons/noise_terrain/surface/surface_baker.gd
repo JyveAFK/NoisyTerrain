@@ -12,6 +12,8 @@ const PAGE_PIXELS: int = 256
 const BORDER_PIXELS: int = 4
 const FIELD_STEPS: int = 8
 const TILE_PIXELS: int = PAGE_PIXELS + 2 * BORDER_PIXELS
+## Patches that hide repeats are numbered up to here, then start again. Also in surface_bake.gdshader.
+const GRID_WRAP: float = 65536.0
 ## Coarser levels end up this much rougher per level, in place of the bumps they can't show.
 const ROUGHER_PER_LEVEL: float = 0.06
 
@@ -72,6 +74,8 @@ func bake_tile(vc2Slot: Vector2i, intLevel: int, vc2Page: Vector2i) -> void:
 	var vc4PlaceArray: PackedVector4Array = PackedVector4Array()
 	var vc4LookArray: PackedVector4Array = PackedVector4Array()
 	var vc4RuleArray: PackedVector4Array = PackedVector4Array()
+	var vc4GridArray: PackedVector4Array = PackedVector4Array()
+	var vc4BreakArray: PackedVector4Array = PackedVector4Array()
 	var intLayers: int = mini(_resSurface.layers.size(), NoiseTerrainSurface.MAX_LAYERS)
 	for intLayer: int in intLayers:
 		var resLayer: NoiseTerrainSurfaceLayer = _resSurface.layers[intLayer]
@@ -83,6 +87,15 @@ func bake_tile(vc2Slot: Vector2i, intLevel: int, vc2Page: Vector2i) -> void:
 		vc4LookArray.append(Vector4(colTint.r, colTint.g, colTint.b, resLayer.own_colour))
 		vc4RuleArray.append(Vector4(resLayer.patch_from, resLayer.patch_to, maxf(resLayer.patch_soft, 0.001),
 			SurfaceLibrary.get_slope_scale(resLayer) * _resSurface.bump_strength))
+		# Which patches are here. They sit on a slanted grid, so that three always meet at a point.
+		var fltBreak: float = maxf(resLayer.break_size, 0.01)
+		var fltGridX: float = (fltCornerX - fltCornerZ / sqrt(3.0)) / fltBreak
+		var fltGridZ: float = fltCornerZ * 2.0 / sqrt(3.0) / fltBreak
+		vc4GridArray.append(Vector4(fposmod(floorf(fltGridX), GRID_WRAP), fposmod(floorf(fltGridZ), GRID_WRAP),
+			fltGridX - floorf(fltGridX), fltGridZ - floorf(fltGridZ)))
+		vc4BreakArray.append(Vector4(float(resLayer.break_up), fltPageSize / fltBreak, fltBreak / fltSize, fltSize))
+	_matBake.set_shader_parameter("layer_grid", vc4GridArray)
+	_matBake.set_shader_parameter("layer_break", vc4BreakArray)
 	_matBake.set_shader_parameter("layer_count", intLayers)
 	_matBake.set_shader_parameter("layer_place", vc4PlaceArray)
 	_matBake.set_shader_parameter("layer_look", vc4LookArray)

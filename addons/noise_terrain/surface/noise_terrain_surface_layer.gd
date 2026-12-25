@@ -6,9 +6,17 @@ extends Resource
 ## What a noise-made surface looks like. The order matches the RECIPE_ numbers in surface_noise.gdshader.
 enum Recipe { LOOSE_ROCK, GRAVEL, SLABS }
 
+## How the repeats of the texture are hidden. The order matches the BREAK_ numbers in surface_bake.gdshader.
+## MIX: patches are shifted, turned and mixed into each other. For loose ground.
+## CUT: patches are only shifted, with a crack between them. For slabs, whose rows must keep their direction.
+enum BreakUp { NONE, MIX, CUT }
+
 @export var layer_name: String = "Surface"
 ## Metres covered by one repeat of the texture.
 @export_range(0.5, 32.0, 0.1) var size: float = 4.0
+@export var break_up: BreakUp = BreakUp.MIX
+## Metres across one of those patches. Best at about half of `size` for MIX and all of it for CUT.
+@export_range(0.25, 32.0, 0.05) var break_size: float = 2.0
 ## How much of its own colour the surface keeps. 0 = it only makes the ground's own colour lighter and
 ## darker, 1 = it shows its own colour.
 @export_range(0.0, 1.0) var own_colour: float = 1.0
