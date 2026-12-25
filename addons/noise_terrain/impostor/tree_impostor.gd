@@ -27,7 +27,7 @@ var use_normals: bool = true
 @export var layouts: Array[Dictionary] = []
 ## Share of each view's tile the tree covers (0-1).
 @export var opaque: PackedFloat32Array
-## Seconds the bake took.
+## Seconds the bake took, or loading it from a TreeBakeCache.
 @export var bake_seconds: float = 0.0
 
 
