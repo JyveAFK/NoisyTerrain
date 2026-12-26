@@ -40,6 +40,9 @@ signal stage_started(step: int, total: int, title: String)
 @export_range(1, 12) var light_view_cells: int = 3
 @export_range(8, 128) var light_cell_resolution: int = 32
 @export_range(4, 64) var light_tree_grid: int = 14
+## LIGHT profile: keep the detailed ground (`surface`), with less memory, fewer samples and fewer tiles a frame
+## (NoiseTerrainSurface.get_light()). Off = plain ground there.
+@export var light_surface: bool = true
 ## Build cells on worker threads. Switched off by itself where threads are not available
 ## (web exports without thread support); cells are then built on the main thread within the budget below.
 @export var use_threads: bool = true
@@ -308,8 +311,10 @@ var _clock: float = 0.0 # Seconds, shared with the tree shaders for fade-ins.
 var _swap: NoiseTerrainSwap = NoiseTerrainSwap.new()
 var _surface_stream: SurfaceStream # The detailed ground's tiles; null without a surface.
 var _surface_change: int = 0 # Counts calls of set_surface(), which may come while the last one is still at work.
+var _surface_tiles: int = 4 # Most tiles a frame, as the profile allows.
 var _own_ground: bool = false # terrain_material was made here, so its shader may be swapped.
 var _closing: bool = false
+var _light: bool = false # The profile in use.
 ## The start-up stage under way (1 to 3, as in stage_started; 0 before it starts) and its
 ## name, for a loading screen that connects after it was sent.
 var start_stage: int = 0
@@ -319,8 +324,8 @@ var start_stage_title: String = ""
 func _ready() -> void:
 	if settings == null:
 		settings = NoiseTerrainSettings.new()
-	var light: bool = profile == Profile.LIGHT or (profile == Profile.AUTO and OS.has_feature("web"))
-	if light:
+	_light = profile == Profile.LIGHT or (profile == Profile.AUTO and OS.has_feature("web"))
+	if _light:
 		view_cells = mini(view_cells, light_view_cells)
 		cell_resolution = mini(cell_resolution, light_cell_resolution)
 		tree_grid = mini(tree_grid, light_tree_grid)
@@ -334,7 +339,7 @@ func _ready() -> void:
 		_tree_stride = 20
 	print("[NoiseTerrain] renderer: %s, profile: %s, cell building: %s" % [
 		"Compatibility" if is_compatibility_renderer() else "Forward+ / Mobile",
-		"light" if light else "full",
+		"light" if _light else "full",
 		"worker threads" if use_threads else "main thread, %.0f ms per frame" % main_thread_budget_ms])
 	_swap.style = swap_style
 	_swap.seconds = swap_seconds
@@ -1942,15 +1947,16 @@ func _start_surface() -> void:
 	if _surface_stream != null:
 		_surface_stream.stop()
 		_surface_stream = null
-	if surface == null or DisplayServer.get_name() == "headless": # Tiles are drawn on the graphics card.
+	if surface == null or (_light and not light_surface) or DisplayServer.get_name() == "headless": # Tiles are drawn on the graphics card.
 		if _own_ground:
 			terrain_material.shader = _ground_shader(false)
 		return
-	print("[NoiseTerrain] surfaces: starting, %d layers, reaching %.0f m" % [surface.layers.size(), surface.reach])
+	var used: NoiseTerrainSurface = surface.get_light() if _light else surface
+	print("[NoiseTerrain] surfaces: starting, %d layers, reaching %.0f m, room for %d tiles" % [used.layers.size(), used.reach, used.atlas_slots * used.atlas_slots])
 	var stream: SurfaceStream = SurfaceStream.new()
 	stream.bolThreads = use_threads
 	var change: int = _surface_change
-	await stream.start(surface, settings)
+	await stream.start(used, settings)
 	if change != _surface_change or _closing:
 		stream.stop() # Changed again meanwhile. Once the terrain runs, set_surface() has started the new one itself.
 		if start_stage < 3 and not _closing:
@@ -1960,6 +1966,7 @@ func _start_surface() -> void:
 	if _own_ground:
 		terrain_material.shader = _ground_shader(true)
 	_surface_stream = stream
+	_surface_tiles = used.tiles_per_frame
 
 
 ## Bakes the ground tiles the camera needs. Cells come first: tiles get less while the pacer is easing off.
@@ -1967,7 +1974,7 @@ func _update_surface() -> void:
 	var camera: Camera3D = get_viewport().get_camera_3d()
 	if _surface_stream == null or camera == null:
 		return
-	var most: int = maxi(1, roundi(lerpf(1.0, float(surface.tiles_per_frame), _pacer.effort)))
+	var most: int = maxi(1, roundi(lerpf(1.0, float(_surface_tiles), _pacer.effort)))
 	_surface_stream.update(camera, _origin_x, _origin_z, most if use_threads else 1, 1 if is_loading() else SurfaceStream.MOST_TASKS)
 
 
