@@ -13,6 +13,8 @@ varying flat vec2 cell2;
 varying flat vec3 weights;
 varying vec3 local;
 varying flat float tint;
+varying flat vec3 axis_x; // See imp_view_normal().
+varying flat vec3 axis_y;
 
 void vertex() {
 	vec3 centre = (MODEL_MATRIX * vec4(impostor_center, 1.0)).xyz;
@@ -28,6 +30,8 @@ void vertex() {
 	VERTEX = impostor_center + local * impostor_radius;
 	NORMAL = normalize(d * 0.5 + vec3(0.0, 1.0, 0.0));
 	tint = 0.85 + 0.3 * INSTANCE_CUSTOM.y;
+	axis_x = MODEL_MATRIX[0].xyz;
+	axis_y = MODEL_MATRIX[1].xyz;
 	if (drop_bands > 0 && slot_count > 1 && INSTANCE_CUSTOM.x > 0.5 && int(UV.x + 0.5) < drop_bands
 			&& distance(CAMERA_POSITION_WORLD, centre) > drop_distance) {
 		VERTEX = vec3(0.0); // Collapsed: a zero-area triangle, never rasterised.
@@ -54,7 +58,7 @@ void fragment() {
 #else
 	ALBEDO = c * tint;
 	if (impostor_normals) {
-		NORMAL = imp_view_normal(imp_normal(local, cells, cell2, weights), MODEL_MATRIX, VIEW_MATRIX);
+		NORMAL = imp_view_normal(imp_normal(local, cells, cell2, weights), axis_x, axis_y, VIEW_MATRIX);
 	}
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;

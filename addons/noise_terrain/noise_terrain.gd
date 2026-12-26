@@ -135,6 +135,14 @@ signal stage_started(step: int, total: int, title: String)
 @export var forest_floor_color: Color = Color(0.0, 0.0, 0.0, 0.0)
 ## How much distant trees grow to make up for being fewer (0 = all the same size).
 @export_range(0.0, 1.0) var tree_grow_rate: float = 0.25
+## How much trees differ in colour, near and far alike: 0 = only a little lighter or darker, 1 = from dark to
+## light and from yellowish to bluish green. Can be changed while running.
+@export_range(0.0, 1.0) var tree_variety: float = 1.0:
+	set(value):
+		tree_variety = value
+		if not _tree_fade.is_empty():
+			for m: ShaderMaterial in _fade_materials():
+				m.set_shader_parameter("tree_variety", tree_variety)
 ## Real shadows from the tree models (the light has to have shadows on as well). The biggest cost of
 ## forests, so keep the light's shadow distance short: the shade below takes over where it ends.
 @export var tree_shadows: bool = true
@@ -463,8 +471,9 @@ func tree_weights(metric: float, rank: float) -> Vector2:
 	if u > 0.0:
 		var k: float = floorf(u)
 		keep = pow(2.0, -2.0 * (k + smoothstep(0.35, 1.0, u - k)))
-	var r: float = 0.25 + (rank - 0.25) * 0.1 if rank > 0.25 else rank # As tree_thin() in the shader.
-	var thin: float = (1.0 - smoothstep(maxf(r, 0.25), 1.0, r / keep)) * (1.0 - smoothstep(_tree_fade.far_start, _tree_fade.far_end, metric))
+	var finest: bool = rank > 0.25 # As tree_thin() in the shader.
+	var r: float = lerpf(0.25, 0.6, (rank - 0.25) / 0.75) if finest else rank
+	var thin: float = (1.0 - smoothstep(0.6 if finest else 0.25, 1.0, r / keep)) * (1.0 - smoothstep(_tree_fade.far_start, _tree_fade.far_end, metric))
 	var share: float = 1.0 - smoothstep(_tree_fade.model_start, _tree_fade.model_end, metric)
 	return Vector2(thin * share, thin * (1.0 - share))
 
@@ -2163,6 +2172,7 @@ func _setup_tree_fades() -> void:
 		m.set_shader_parameter("far_fade_start", _tree_fade.far_start)
 		m.set_shader_parameter("far_fade_end", _tree_fade.far_end)
 		m.set_shader_parameter("grow_rate", tree_grow_rate)
+		m.set_shader_parameter("tree_variety", tree_variety)
 		m.set_shader_parameter("swap_seconds", swap_seconds)
 	_push_fake_shadows()
 	# A cell that can still split is never nearer than its size x lod_distance.

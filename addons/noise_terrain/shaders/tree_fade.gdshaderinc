@@ -14,6 +14,7 @@ uniform float model_fade_start = 500.0; // Models dissolve into cards between th
 uniform float model_fade_end = 700.0;
 uniform float far_fade_start = 2300.0; // All trees fade out between these two.
 uniform float far_fade_end = 3000.0;
+uniform float tree_variety = 1.0; // How much trees differ in colour; see tree_tint().
 uniform float grow_rate = 0.25; // Distant trees grow a little to make up for being fewer.
 uniform vec3 forest_floor_color : source_color = vec3(0.18, 0.23, 0.11); // Ground under trees; fading trees start this colour.
 
@@ -38,12 +39,14 @@ float tree_keep(float m) {
 // 1 = fully shown, 0 = gone. Each tree fades while the kept share drops from 4x its rank
 // to its rank, which spreads each fade over most of one ramp. The kept share is at most 1, so
 // the finest level's trees (rank 0.25 to 1) fade from 1 instead: they are solid while all trees
-// are kept, not half dissolved at every distance. Their ranks are squeezed into 0.25-0.325 so
-// even the last of them still has a gentle fade (all are gone by 0.25, as before).
+// are kept, not half dissolved at every distance. Their ranks are squeezed into 0.25-0.6 and each
+// fades over its own part of the ramp, so the woods thin out tree by tree, without a line where
+// they all go at once (all are gone by 0.25, as before).
 float tree_thin(float m, float rank) {
 	float near_far = 1.0 - smoothstep(far_fade_start, far_fade_end, m);
-	float r = rank > 0.25 ? 0.25 + (rank - 0.25) * 0.1 : rank;
-	return (1.0 - smoothstep(max(r, 0.25), 1.0, r / tree_keep(m))) * near_far;
+	bool finest = rank > 0.25;
+	float r = finest ? mix(0.25, 0.6, (rank - 0.25) / 0.75) : rank;
+	return (1.0 - smoothstep(finest ? 0.6 : 0.25, 1.0, r / tree_keep(m))) * near_far;
 }
 
 // Share of the forest still drawn as trees at this distance (1 close in, falling with
@@ -71,6 +74,15 @@ float tree_fade_cover(float thin) {
 
 vec3 tree_fade_colour(vec3 albedo, float thin) {
 	return mix(forest_floor_color, albedo, smoothstep(0.0, 0.85, thin));
+}
+
+// Each tree's own shade, to multiply its colour by: the same for its model and its card. roll is
+// INSTANCE_CUSTOM.y. At 0 variety trees only differ a little in brightness; at 1 they go from dark to
+// light and from yellowish to bluish green.
+vec3 tree_tint(float roll) {
+	float hue = fract(roll * 61.7); // A second roll from the first.
+	float bright = mix(0.75 + 0.5 * roll, mix(0.25, 1.55, roll), tree_variety);
+	return bright * mix(vec3(1.0), mix(vec3(1.18, 1.02, 0.82), vec3(0.82, 0.97, 1.15), hue), tree_variety);
 }
 
 float tree_grow(float m) {

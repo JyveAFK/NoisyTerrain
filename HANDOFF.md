@@ -578,3 +578,19 @@ Asked for by the owner for NoisyRacer, where real shadows end at 100 m: fakes pa
   every tree. `TreeSunShade` keeps three numbers a point instead, a fit that is good for any side, so one bake does for all hours. Adding
   the sun's height as a fourth hardly helped (error 0.14 against 0.15 on the broadleaf). Trees do not shade each other in it.
 - The tree shaders now have their own `light()`: Godot's Burley diffuse, without the faint highlight.
+
+## No line between tree models and impostors (26 Dec 2026)
+
+The owner saw an arc where models turn into impostors. It was two things:
+
+- **Light from the wrong side.** In `fragment()`, a MultiMesh's `MODEL_MATRIX` is the node's only (seen in Forward+), without each tree's own
+  turn, so every impostor was lit from another side. `vertex()` now hands over the tree's axes (`imp_view_normal()`). With that, a wood of only
+  models and one of only impostors look the same. FloatingIslands has a copy of these shaders and so probably the same fault.
+- **Thinning all at once.** Trees of the finest level faded together, over the same distances as the change from model to impostor. Now
+  each has its own part of that ramp (`tree_thin()`, mirrored in `tree_weights()`). They are still all gone by the same distance.
+
+The owner liked the variety that the wrong light gave, so `tree_variety` gives every tree its own shade, near and far (`tree_tint()`). 0 is as before.
+It looks stronger in Compatibility, where the demo's colours are harsher anyway.
+
+Checked: `tree_pop_test` (0 pops, as before), the other tree tests, `field_test`, `bake_cache_test`, and renders in Forward+ and Compatibility
+with software drawing. Not checked: a real GPU, or how it looks in motion.

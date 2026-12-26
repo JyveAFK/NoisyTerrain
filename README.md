@@ -202,6 +202,8 @@ Settings on `NoiseTerrain`:
   so thinning happens twice as far out. About 4x the trees in mid-range cells; 0 is cheaper.
   The LIGHT profile uses 0.
 - `tree_grow_rate` (default 0.25): how much distant trees grow to make up for being fewer.
+- `tree_variety` (default 1): how much trees differ in colour, near and far alike. 0 = only a little lighter or
+  darker; 1 = from dark to light and from yellowish to bluish green.
 - `forest_floor_color`: ground under trees, and the colour fading trees start from. Left fully
   transparent (the default), it is read from the tree in use, your own `tree_mesh` included:
   darker green under green trees, brown soil under bare or brown ones. The distant canopy colour
