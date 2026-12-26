@@ -32,8 +32,12 @@ var flat_light: bool = true
 ## Also bake a normal atlas (the tree's surface normal for every view), so the impostor is lit
 ## leaf by leaf like the model instead of as one flat card. Doubles the atlas memory.
 var bake_normals: bool = true
+## The numbers of TreeSunShade for this mesh. Given these, an atlas of them is baked too, so that the
+## impostor's crown shades itself like the model's.
+var sun_shade: Array[PackedFloat32Array] = []
 
 var _normal_image: Image
+var _sun_image: Image
 
 
 func bake(mesh: Mesh, host: Node) -> TreeImpostor:
@@ -59,6 +63,10 @@ func bake(mesh: Mesh, host: Node) -> TreeImpostor:
 		_normal_image.generate_mipmaps()
 		imp.normal_atlas = ImageTexture.create_from_image(_normal_image)
 		_normal_image = null
+	if _sun_image != null:
+		_sun_image.generate_mipmaps()
+		imp.sun_atlas = ImageTexture.create_from_image(_sun_image)
+		_sun_image = null
 	imp.bake_seconds = float(Time.get_ticks_msec() - started) / 1000.0
 	progress.emit("done", 1, 1)
 	return imp
@@ -129,8 +137,12 @@ func _render_atlas(mesh: Mesh, host: Node, imp: TreeImpostor) -> Image:
 	ports[0].add_child(model)
 	var image: Image = await _render_views(ports, cameras, imp, "rendering views")
 	if image != null and bake_normals:
-		_set_normal_materials(model, mesh)
+		_set_pass_materials(model, mesh, "impostor_normal_bake")
 		_normal_image = await _render_views(ports, cameras, imp, "rendering normals")
+	if image != null and not sun_shade.is_empty():
+		model.mesh = TreeSunShade.add_to(mesh, sun_shade)
+		_set_pass_materials(model, mesh, "impostor_sun_bake")
+		_sun_image = await _render_views(ports, cameras, imp, "rendering shade")
 	holder.queue_free()
 	return image
 
@@ -159,10 +171,10 @@ func _render_views(ports: Array[SubViewport], cameras: Array[Camera3D], imp: Tre
 	return image
 
 
-## Swaps every surface to the normal pass, keeping its face culling and any alpha cut-out.
-static func _set_normal_materials(model: MeshInstance3D, mesh: Mesh) -> void:
-	var back: Shader = load("res://addons/noise_terrain/impostor/impostor_normal_bake_back.gdshader")
-	var both: Shader = load("res://addons/noise_terrain/impostor/impostor_normal_bake_disabled.gdshader")
+## Swaps every surface to the shaders of another pass, keeping its face culling and any alpha cut-out.
+static func _set_pass_materials(model: MeshInstance3D, mesh: Mesh, shaders: String) -> void:
+	var back: Shader = load("res://addons/noise_terrain/impostor/%s_back.gdshader" % shaders)
+	var both: Shader = load("res://addons/noise_terrain/impostor/%s_disabled.gdshader" % shaders)
 	for s: int in mesh.get_surface_count():
 		var src: Material = mesh.surface_get_material(s)
 		var m: ShaderMaterial = ShaderMaterial.new()

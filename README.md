@@ -180,6 +180,21 @@ own needs `UV.y` passed to `tree_shade()` from `tree_fade.gdshaderinc`, as `terr
   look, not the speed.
 - `tree_shadows` (default on): whether tree models cast real shadows at all.
 
+**Fake shadows far away.** Real shadows are costly, so they end after 100 m or so. Two cheap stand-ins take over there, both
+off by default. They need a `NoiseTerrainSky` with its `sun` set (or call `set_tree_sun()` yourself), and with the sun's
+shadows switched off they show from right up close.
+
+- `tree_cast_strength` (0 = off, 1 = as dark as a real shadow): long shadows on the ground, away from the sun and longer as it
+  sinks, at most `tree_cast_longest` tree heights (5). They are part of the ground, so nothing more is drawn; building a cell takes
+  about 3% (sun high) to 12% (sun low) longer. When the sun has moved 3 degrees, the cells are built again in the background.
+  They fall on the terrain only, not on your own roads or houses, and trees from `plant_trees()` have none.
+- `tree_sun_shade` (set before the start): how each tree shades itself, baked once for every place of the sun (`TreeSunShade`), for
+  models past the real shadows and for impostors. `tree_sun_shade_strength` can change while running. Costs a third atlas and
+  three more texture reads on impostors.
+
+A terrain shader of your own needs `UV2.x` passed to `tree_cast_light()` from `tree_fade.gdshaderinc`, and the answer
+multiplied into its sunlight, as `terrain.gdshader` does.
+
 Settings on `NoiseTerrain`:
 
 - `tree_grid` (default 32): base density. Lower it to build cells faster.
@@ -352,7 +367,7 @@ To try it on desktop: `godot --rendering-method gl_compatibility --path .`
 - `tools/swap_test.gd` measures how far the ground jumps in one frame as cells swap, and checks for
   cracks and holes while it eases (run with `--fixed-fps 60`).
 - `tools/tree_subset_test.gd` checks coarse cells hold exactly a subset of the finer cells' trees.
-- `tools/tree_ground_test.gd` checks hedgerows from `tree_moisture()`, the ground colours read from trees and the shade under them.
+- `tools/tree_ground_test.gd` checks hedgerows from `tree_moisture()`, the ground colours read from trees, the shade under them, their long shadows and how they shade themselves.
 - `tools/tree_mix_test.gd` checks mixed kinds of tree and `plant_trees()`.
 - `tools/field_test.gd` checks fields, hedges and walls.
 - `tools/bake_cache_test.gd` checks the baked trees kept on disk (needs a display).

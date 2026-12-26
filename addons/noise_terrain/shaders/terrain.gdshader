@@ -37,6 +37,7 @@ varying vec3 world_pos;
 varying vec3 world_normal;
 varying float sun_shade;
 varying float under_trees; // Shade from the trees round this point.
+varying float tree_shadow; // Long shadows of trees, for past the real ones.
 
 // How many levels coarser the shown cell across each edge is (z-, z+, x-, x+); set per cell
 // by NoiseTerrain. Each edge has 8 numbers of 4 bits, one for every eighth of it. Edge points move
@@ -87,6 +88,7 @@ vec4 shape_look(vec4 stored, float levels, vec4 own) {
 
 void vertex() {
 	under_trees = UV.y;
+	tree_shadow = UV2.x;
 #ifdef SWAP_FADE
 	in_cell = VERTEX.xz;
 #endif
@@ -236,6 +238,7 @@ void fragment() {
 
 	vec3 world = world_pos + vec3(world_origin.x, 0.0, world_origin.y);
 	sun_shade = 1.0 - cloud_shadow_strength * cloud_shadow_at(world, normalize(sun_direction), TIME);
+	sun_shade *= tree_cast_light(tree_shadow, world_pos, -VERTEX.z);
 }
 
 void light() {

@@ -74,7 +74,7 @@ func _same(a: TreeImpostor, b: TreeImpostor) -> bool:
 		two.erase("texture")
 		if one != two:
 			return false
-	return _same_image(a.atlas, b.atlas) and _same_image(a.normal_atlas, b.normal_atlas)
+	return _same_image(a.atlas, b.atlas) and _same_image(a.normal_atlas, b.normal_atlas) and _same_image(a.sun_atlas, b.sun_atlas)
 
 
 func _dome(material: Material) -> SphereMesh:
@@ -126,6 +126,12 @@ func _test_starts() -> void:
 		var before: int = _files()
 		await _start(func(t: NoiseTerrain) -> void: t.set(setting, changes[setting]))
 		_expect(_files() == before + 1, "changing %s bakes a new impostor and no new card" % setting)
+	var sunny: Callable = func(t: NoiseTerrain) -> void: t.tree_sun_shade = true
+	var bare: int = _files()
+	var shaded: Dictionary = await _start(sunny)
+	_expect(_files() == bare + 2 and shaded.impostor.sun_atlas != null, "tree_sun_shade bakes how the tree shades itself, and an impostor with it (%d ms)" % shaded.ms)
+	var again: Dictionary = await _start(sunny)
+	_expect(_files() == bare + 2 and _same(shaded.impostor, again.impostor), "the next start has exactly the same (%d ms)" % again.ms)
 	var count: int = _files()
 	await _start(func(t: NoiseTerrain) -> void: t.impostor_layout = NoiseTerrain.ImpostorLayout.TRIANGLES)
 	_expect(_files() == count, "changing only the layout needs no new bake")

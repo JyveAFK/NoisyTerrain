@@ -90,6 +90,42 @@ uniform float tree_shade_strength = 0.0;
 uniform float tree_shade_distance = 1500.0;
 uniform vec2 tree_shade_from = vec2(0.0); // Real shadows fade out between these two, so shade fades in.
 
+// Fake shadows past the real ones: long ones that trees cast on the ground, and the shade of a tree's crown on
+// itself. Both take away sunlight, as a real shadow does. Set by NoiseTerrain.
+uniform vec3 tree_sun = vec3(0.0, 1.0, 0.0); // Towards the sun.
+uniform vec2 tree_sun_from = vec2(0.0); // Real shadows fade out between these two, so the fakes fade in.
+uniform float tree_cast_strength = 0.0;
+uniform float tree_sun_shade_strength = 0.0;
+
+// How much of the fakes shows: 0 where real shadows are. depth is metres in front of the camera.
+float tree_fake_share(float depth) {
+	return tree_sun_from.y > 0.0 ? smoothstep(tree_sun_from.x, tree_sun_from.y, depth) : 1.0;
+}
+
+// Sunlight left on the ground, 0 to 1. cast is UV2.x from the cell's mesh.
+float tree_cast_light(float cast, vec3 world, float depth) {
+	if (cast <= 0.0 || tree_cast_strength <= 0.0) {
+		return 1.0;
+	}
+	float far = 1.0 - smoothstep(tree_shade_distance * 0.6, tree_shade_distance, tree_metric(world));
+	return 1.0 - cast * tree_cast_strength * far * tree_fake_share(depth);
+}
+
+// Sunlight left on a part of a tree, 0 to 1. reach is its numbers from TreeSunShade, sun the direction towards
+// the sun in the tree's own space.
+float tree_sun_light(vec3 reach, vec3 sun, float share) {
+	return mix(1.0, clamp(reach.x + reach.y * sun.x + reach.z * sun.z, 0.0, 1.0), share);
+}
+
+// Sunlight on a tree: the same as Godot's own (Burley), but only `shade` of it from the sun.
+vec3 tree_light(vec3 normal, vec3 light, vec3 view, float rough, vec3 colour) {
+	float facing = clamp(dot(normal, light), 0.0, 1.0);
+	float seen = max(dot(normal, view), 0.0001);
+	float half_way = clamp(dot(light, normalize(view + light)), 0.0, 1.0);
+	float edge = 2.0 * half_way * half_way * rough - 0.5;
+	return colour * (facing / PI * (1.0 + edge * pow(1.0 - seen, 5.0)) * (1.0 + edge * pow(1.0 - facing, 5.0)));
+}
+
 vec3 tree_shade(float shade, vec3 world, float depth) {
 	if (shade <= 0.0 || tree_shade_strength <= 0.0) {
 		return vec3(1.0);

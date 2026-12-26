@@ -1,6 +1,6 @@
 class_name TreeBakeCache
 extends RefCounted
-## Keeps baked trees (flat cards and impostors) on disk, so the next start loads them instead of
+## Keeps baked trees (flat cards, impostors and how they shade themselves) on disk, so the next start loads them instead of
 ## rendering them again. A bake is filed under a hash of everything that shapes it: the model, its
 ## materials and textures, the bake settings, the renderer and the Godot version. Change any of them and
 ## the name no longer matches, so the tree is baked afresh. A damaged file counts as missing.
@@ -85,6 +85,9 @@ func load_impostor(name: String) -> TreeImpostor:
 	var normals: Image = _unpack_image(data.normal_atlas)
 	if normals != null:
 		imp.normal_atlas = ImageTexture.create_from_image(normals)
+	var sun: Image = _unpack_image(data.get("sun_atlas"))
+	if sun != null:
+		imp.sun_atlas = ImageTexture.create_from_image(sun)
 	for property: String in _PLAIN:
 		imp.set(property, data[property])
 	for layout: Dictionary in data.layouts:
@@ -100,10 +103,11 @@ func save_impostor(name: String, imp: TreeImpostor) -> void:
 		return
 	var atlas: Image = imp.atlas.get_image()
 	var normals: Image = imp.normal_atlas.get_image() if imp.normal_atlas != null else null
-	if _has_blank_view(atlas, imp) or (normals != null and _has_blank_view(normals, imp)):
+	var sun: Image = imp.sun_atlas.get_image() if imp.sun_atlas != null else null
+	if _has_blank_view(atlas, imp) or (normals != null and _has_blank_view(normals, imp)) or (sun != null and _has_blank_view(sun, imp)):
 		print("[NoiseTerrain] tree cache: a view came out blank, so this bake is not kept")
 		return
-	var data: Dictionary = {"atlas": _pack_image(atlas), "normal_atlas": _pack_image(normals)}
+	var data: Dictionary = {"atlas": _pack_image(atlas), "normal_atlas": _pack_image(normals), "sun_atlas": _pack_image(sun)}
 	for property: String in _PLAIN:
 		data[property] = imp.get(property)
 	var layouts: Array[Dictionary] = []
@@ -113,6 +117,17 @@ func save_impostor(name: String, imp: TreeImpostor) -> void:
 		layouts.append(copy)
 	data.layouts = layouts
 	_write(name, data)
+
+
+## The numbers of TreeSunShade. Empty = there are none.
+func load_sun_shade(name: String) -> Array[PackedFloat32Array]:
+	var out: Array[PackedFloat32Array] = []
+	out.assign(_read(name).get("sun_shade", []) as Array)
+	return out
+
+
+func save_sun_shade(name: String, shade: Array[PackedFloat32Array]) -> void:
+	_write(name, {"sun_shade": Array(shade)})
 
 
 static func _has_blank_view(atlas: Image, imp: TreeImpostor) -> bool:
