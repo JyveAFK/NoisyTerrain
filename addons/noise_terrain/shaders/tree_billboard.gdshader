@@ -15,7 +15,7 @@ uniform float card_height = 1.0; // Card height as a fraction of the model's uni
 uniform sampler2D card_texture : source_color, filter_linear_mipmap, repeat_disable;
 uniform bool use_card_texture = false;
 
-varying flat float tint;
+varying flat vec3 tint;
 varying flat float thin;
 varying flat float share;
 
@@ -25,7 +25,7 @@ void vertex() {
 	float m = tree_metric(base);
 	thin = tree_thin(m, INSTANCE_CUSTOM.x) * tree_fresh(INSTANCE_CUSTOM.x);
 	share = tree_model_share(m);
-	tint = 0.75 + 0.5 * INSTANCE_CUSTOM.y;
+	tint = tree_tint(INSTANCE_CUSTOM.y);
 	if (thin <= 0.0 || share >= 1.0) {
 		VERTEX = base; // Hidden: collapse to a point so nothing is drawn.
 	} else {

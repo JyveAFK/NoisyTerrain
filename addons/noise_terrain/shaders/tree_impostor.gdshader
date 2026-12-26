@@ -10,9 +10,10 @@ render_mode cull_disabled;
 #include "tree_fresh.gdshaderinc"
 #include "res://addons/noise_terrain/impostor/tree_impostor.gdshaderinc"
 
-varying flat float tint;
-varying flat float thin;
-varying flat float share;
+varying flat vec3 tint;
+varying flat vec2 fade; // Thin and share, together to save a varying.
+varying flat vec3 axis_x; // The tree's own axes: in fragment() MODEL_MATRIX leaves out the turn of each tree.
+varying flat vec3 axis_y;
 varying flat vec4 cells;
 varying flat vec2 cell2;
 varying flat vec3 weights;
@@ -23,10 +24,13 @@ varying float sunlit;
 void vertex() {
 	vec3 base = MODEL_MATRIX[3].xyz;
 	float m = tree_metric(base);
-	thin = tree_thin(m, INSTANCE_CUSTOM.x) * tree_fresh(INSTANCE_CUSTOM.x);
-	share = tree_model_share(m);
+	float thin = tree_thin(m, INSTANCE_CUSTOM.x) * tree_fresh(INSTANCE_CUSTOM.x);
+	float share = tree_model_share(m);
+	fade = vec2(thin, share);
 	sun_here = vec4(0.0);
-	tint = 0.75 + 0.5 * INSTANCE_CUSTOM.y;
+	tint = tree_tint(INSTANCE_CUSTOM.y);
+	axis_x = MODEL_MATRIX[0].xyz;
+	axis_y = MODEL_MATRIX[1].xyz;
 	if (thin <= 0.0 || share >= 1.0) {
 		VERTEX = vec3(0.0); // Hidden: collapse to a point so nothing is drawn.
 	} else {
@@ -50,6 +54,8 @@ void vertex() {
 }
 
 void fragment() {
+	float thin = fade.x;
+	float share = fade.y;
 	// The card takes exactly the pixels the model gives up, so the swap is a dissolve.
 	if (tree_dither(FRAGCOORD.xy) < share || tree_dither(FRAGCOORD.yx + 7.0) >= tree_fade_cover(thin)) {
 		discard;
@@ -62,7 +68,7 @@ void fragment() {
 	}
 	ALBEDO = tree_fade_colour(t.rgb / max(t.a, 0.001) * tint, thin);
 	if (impostor_normals) {
-		NORMAL = imp_view_normal(imp_normal(local, cells, cell2, weights), MODEL_MATRIX, VIEW_MATRIX);
+		NORMAL = imp_view_normal(imp_normal(local, cells, cell2, weights), axis_x, axis_y, VIEW_MATRIX);
 	}
 	sunlit = 1.0;
 	if (sun_here.w > 0.0) {

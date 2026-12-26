@@ -16,7 +16,7 @@ uniform vec2 uv_scale = vec2(1.0);
 uniform vec2 uv_offset = vec2(0.0);
 uniform float alpha_scissor = -1.0; // Below 0 = off.
 
-varying flat float tint;
+varying flat vec3 tint;
 varying flat float thin;
 varying flat float share;
 varying float sunlit; // Sunlight that gets through the tree's own crown.
@@ -27,7 +27,7 @@ void vertex() {
 	thin = tree_thin(m, INSTANCE_CUSTOM.x) * tree_fresh(INSTANCE_CUSTOM.x);
 	share = tree_model_share(m);
 	sunlit = 1.0;
-	tint = 0.75 + 0.5 * INSTANCE_CUSTOM.y;
+	tint = tree_tint(INSTANCE_CUSTOM.y);
 	if (thin <= 0.0 || share <= 0.0) {
 		VERTEX = vec3(0.0); // Hidden: collapse to a point so nothing is drawn.
 	} else {
