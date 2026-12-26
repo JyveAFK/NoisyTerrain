@@ -556,7 +556,10 @@ scene before and after. Not checked: the speed on a real GPU, a web export.
 
 Checked with software rendering: `surface_bake_test.gd` on Forward+, OpenGL and OpenGL ES; the demo in LIGHT on Forward+, and on OpenGL ES without
 worker threads; `stream_test.gd --light`, `seam`, `field`, `tree_mix`, `tree_wait`, `tree_ground`, `view_priority`, and the other two surface tests.
-Not checked: a real browser, and LIGHT on a real GPU.
+Also in a real browser: one web build without threads (with the owner's yes), run in Chromium with software WebGL. The slopes and colours of
+the surfaces match the desktop, and the demo looks right with the detail on and off. Without threads one tile is made per frame, so a new
+view takes about 3 s at 60 fps. Low over the ground, the demo camera cuts off the nearest 3 m in Compatibility (its near plane), detail or not.
+Not checked: LIGHT on a real GPU, the web speed, phones, Firefox and Safari.
 
 ## Fake shadows of far trees
 
