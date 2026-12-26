@@ -529,6 +529,20 @@ Checked on Godot 4.8 with software rendering: `surface_bake_test.gd` in both ren
 `surface_terrain_test.gd`, views of the demo and the test scene, the test scene in Compatibility. The terrain's own tests were not run
 again: nothing outside `surface/`, `demo/` and `tools/` changed. Not checked: the new speeds on a real GPU, a web export.
 
+## Detailed ground, speed and turning (26 Dec 2026)
+
+- **Turning round** made tiles again: a full turn needs about 850 to 900 in the demo's hills, and the atlas held 256. It now holds 1024, in
+  8 bit (545 MB; before 272 MB in half float). `MOST_WANTED` keeps a view at 256 at most, so the rest is for what was seen before.
+  An atlas just short of a full turn hardly helps, as the oldest tile goes first: with 28 x 28, 660 of 940 tiles were still made again.
+- **Drawing:** a pixel takes only as many samples as it is longer than wide, levels blend over the middle half only, and nothing is
+  read beyond the reach. In software rendering the detail's share went from 34 to 17.5 ms at 960 x 540. The pictures are 0.4 to 2 of 255 apart.
+- **Choosing tiles** stops while the camera is still, and beginning a look has a frame to itself.
+- **B in the flat test scene** measures with vertical sync off. Owner's numbers at 1080p, held at 60 fps: 2.43 ms without the detail;
+  with it 4.92, 5.83 and 4.80 ms for 1, 2 and 4 samples. As these don't follow the samples, the card probably slowed itself down.
+
+Checked with software rendering: the three surface tests (`surface_terrain_test.gd` now turns round three times), and the flat test
+scene before and after. Not checked: the speed on a real GPU, a web export.
+
 ## Fake shadows of far trees
 
 Asked for by the owner for NoisyRacer, where real shadows end at 100 m: fakes past there, real ones up close. Off by default here.

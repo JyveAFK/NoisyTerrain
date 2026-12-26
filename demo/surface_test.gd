@@ -26,6 +26,8 @@ var _fltTileMs: float = 0.0
 var _bolGrey: bool = false
 var _bolLevels: bool = false
 var _bolDetail: bool = true
+var _bolMeasuring: bool = false
+var _strMeasured: String = ""
 
 @onready var _nodGround: MeshInstance3D = $Ground
 @onready var _nodSun: DirectionalLight3D = $Sun
@@ -109,6 +111,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_T:
 			_bolDetail = not _bolDetail
 			_matGround.set_shader_parameter("detail_on", _bolDetail)
+		KEY_B:
+			_measure()
 		KEY_G:
 			set_plain_grey(not _bolGrey)
 		KEY_L:
@@ -140,14 +144,49 @@ func _process(fltDelta: float) -> void:
 	var strState: String = _strStage
 	if bolReady:
 		var objPages: SurfacePages = objStream.objPages
-		strState = "tiles: %d of %d held   %d needed, %d of them waiting%s   %d baked so far\natlases %.0f MB (%s)   %.2f ms to bake a tile   %.2f ms to choose tiles   %d samples per pixel" % [
+		strState = "tiles: %d of %d held   %d needed, %d of them waiting%s   %d baked so far\natlases %.0f MB (%s)   %.2f ms to bake a tile   %.2f ms to choose tiles   up to %d samples per pixel" % [
 			objPages.get_used_count(), objPages.get_slot_count(), objPages.intWanted, objPages.get_missing_count(),
 			"   %.1f levels coarser to fit" % objPages.fltCoarser if objPages.fltCoarser > 0.0 else "", objPages.intBaked,
 			objStream.objBaker.get_memory_mb(), "half float" if surface.half_float else "8 bit", _fltTileMs, objStream.fltPickMs, surface.slant_samples]
-	_nodInfo.text = "%d fps   drawing %.2f ms on the graphics card   %.0f, %.0f   %.1f m up   %.0f m/s\n%s\nsun %d° high\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   Arrows: sun\nT: detail %s   G: plain grey   L: tile levels   K: samples per pixel   F: half float or 8 bit   F3: hide or show all this" % [
+	_nodInfo.text = "%d fps   drawing %.2f ms on the graphics card   %.0f, %.0f   %.1f m up   %.0f m/s\n%s\nsun %d° high%s\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   Arrows: sun\nT: detail %s   G: plain grey   L: tile levels   K: most samples per pixel   B: measure at full speed   F: half float or 8 bit   F3: hide or show all this" % [
 		Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
 		_nodCamera.position.x + fltOriginX, _nodCamera.position.z + fltOriginZ, _nodCamera.position.y, _nodCamera.get("speed"),
-		strState, roundi(sun_height), "on" if _bolDetail else "off"]
+		strState, roundi(sun_height), _strMeasured, "on" if _bolDetail else "off"]
+
+
+## Drawing times of this view without the detail and with 1, 2 and 4 samples, as fast as the graphics card can. Held at 60 frames
+## a second it slows itself down, and its times can't be compared.
+func _measure() -> void:
+	if _bolMeasuring or not bolReady:
+		return
+	_bolMeasuring = true
+	var bolWasDetail: bool = _bolDetail
+	var intWasSamples: int = surface.slant_samples
+	var intWasSync: DisplayServer.VSyncMode = DisplayServer.window_get_vsync_mode()
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var vc2Size: Vector2i = get_window().size
+	var strLine: String = "\nat full speed, %d x %d:" % [vc2Size.x, vc2Size.y]
+	for intSamples: int in [0, 1, 2, 4]:
+		_bolDetail = intSamples > 0
+		_matGround.set_shader_parameter("detail_on", _bolDetail)
+		surface.slant_samples = maxi(intSamples, 1)
+		_strMeasured = "\nmeasuring, please hold still: %s" % ("no detail" if intSamples == 0 else "%d samples" % intSamples)
+		var fltSum: float = 0.0
+		var intFrames: int = 0
+		var intStarted: int = Time.get_ticks_msec()
+		while Time.get_ticks_msec() - intStarted < 2000 or intFrames < 3:
+			await get_tree().process_frame
+			if Time.get_ticks_msec() - intStarted > 1000: # The card needs a moment to speed up.
+				fltSum += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+				intFrames += 1
+		strLine += "   %s %.2f ms" % ["no detail" if intSamples == 0 else "up to %d samples" % intSamples, fltSum / float(intFrames)]
+	DisplayServer.window_set_vsync_mode(intWasSync)
+	surface.slant_samples = intWasSamples
+	_bolDetail = bolWasDetail
+	_matGround.set_shader_parameter("detail_on", _bolDetail)
+	_strMeasured = strLine
+	_bolMeasuring = false
+	print("[NoiseTerrain] surfaces:", strLine.replace("\n", " "))
 
 
 ## Moves the origin, the ground and the tiles along with the camera.

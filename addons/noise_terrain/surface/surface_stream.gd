@@ -47,6 +47,7 @@ var _matArray: Array[ShaderMaterial] = []
 var _fltLongestMs: float = 0.0
 var _fltPicked: float = -1000.0
 var _vc3Picked: Vector3 = Vector3.INF
+var _varPickedArray: Array = [] # All that the last pick depended on, see _get_view().
 
 
 func _init() -> void:
@@ -76,6 +77,7 @@ func start(resSurface: NoiseTerrainSurface, resSettings: NoiseTerrainSettings = 
 	_texLookup.create_from_images(imgLevelArray)
 	objPages.intChangedLevels = 0
 	_vc3Picked = Vector3.INF
+	_varPickedArray = []
 	_fltPicked = -1000.0
 	for matGround: ShaderMaterial in _matArray:
 		_give_textures(matGround)
@@ -117,14 +119,15 @@ func update(nodCamera: Camera3D, fltOriginX: float = 0.0, fltOriginZ: float = 0.
 		objPages.move_origin(fltOriginX, fltOriginZ)
 	var fltNow: float = float(Time.get_ticks_usec()) / 1000000.0
 	var bolFar: bool = bolMoved or vc3Camera.distance_to(_vc3Picked) > PICK_METRES
-	var bolBegin: bool = bolFar or (fltNow - _fltPicked >= PICK_SECONDS and not objPages.is_picking())
+	var bolBegin: bool = bolFar or (fltNow - _fltPicked >= PICK_SECONDS and not objPages.is_picking() and not _is_same_view(nodCamera))
 	var bolThrough: bool = false
 	if bolBegin or objPages.is_picking():
 		var intPickStarted: int = Time.get_ticks_usec()
 		if bolBegin:
 			_begin_pick(nodCamera, fltNow)
 			_fltLongestMs = 0.0
-		bolThrough = objPages.continue_pick(-1.0 if bolFar else PICK_MS)
+		if bolFar or not bolBegin: # Beginning is enough for one frame.
+			bolThrough = objPages.continue_pick(-1.0 if bolFar else PICK_MS)
 		_fltLongestMs = maxf(_fltLongestMs, float(Time.get_ticks_usec() - intPickStarted) / 1000.0)
 		if bolThrough:
 			fltPickMs = _fltLongestMs
@@ -145,7 +148,18 @@ func update(nodCamera: Camera3D, fltOriginX: float = 0.0, fltOriginZ: float = 0.
 		_give_view()
 
 
+func _get_view(nodCamera: Camera3D) -> Array:
+	return [nodCamera.global_transform, nodCamera.fov, nodCamera.get_viewport().get_visible_rect().size, nodCamera.get_viewport().scaling_3d_scale,
+		_resSurface.slant_samples, _resSurface.reach, _resSurface.debug_view, objPages.fltCoarser]
+
+
+## Whether another pick would give the same as the last one.
+func _is_same_view(nodCamera: Camera3D) -> bool:
+	return is_settled() and _get_view(nodCamera) == _varPickedArray
+
+
 func _begin_pick(nodCamera: Camera3D, fltNow: float) -> void:
+	_varPickedArray = _get_view(nodCamera)
 	_fltPicked = fltNow
 	_vc3Picked = nodCamera.global_position
 	var vc2Pixels: Vector2 = nodCamera.get_viewport().get_visible_rect().size * nodCamera.get_viewport().scaling_3d_scale

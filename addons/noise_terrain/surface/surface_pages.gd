@@ -14,8 +14,10 @@ const WINDOW: int = 16
 const NEAR_PAGES: float = 3.5
 ## The coarsest pages this near (m) are kept behind the camera too, so that turning round shows no holes.
 const KEEP_ROUND: float = 256.0
-## The wanted pages may fill this much of the atlas. Beyond it everything gets a little coarser (fltCoarser).
+## The wanted pages may fill this much of the atlas, and be this many. Beyond it everything gets a little coarser (fltCoarser).
+## The other slots keep what was seen before, for when the camera turns back.
 const FULL: float = 0.92
+const MOST_WANTED: int = 256
 const MOST_COARSER: float = 3.0
 ## Seconds a tile is kept after it was last wanted, unless its slot is needed to fill a hole.
 const KEEP_SECONDS: float = 1.0
@@ -25,7 +27,7 @@ const LEVEL_MARGIN: float = 0.05
 ## twice the tiles, none misses a few percent of the ones hills need (surface_terrain_test.gd counts them).
 const NEAR_SPREAD: float = 0.03
 ## Pages of this level and coarser ones are looked at one by one, so that a pick can stop between them.
-const SPLIT_LEVEL: int = 4
+const SPLIT_LEVEL: int = 3
 const _ENTRY_BYTES: int = 4
 const _LEVEL_BYTES: int = WINDOW * WINDOW * _ENTRY_BYTES
 const _NEVER: float = -1.0e9
@@ -218,7 +220,7 @@ func continue_pick(fltMs: float) -> bool:
 	_varFoundArray = []
 	_varMissingArray.sort() # By the first item: coarse before fine, then near before far.
 	# For the next pick. The gap between the two limits stops it from going up and down for ever.
-	var fltFilled: float = float(intWanted) / float(get_slot_count())
+	var fltFilled: float = float(intWanted) / float(mini(get_slot_count(), MOST_WANTED))
 	if fltFilled > FULL:
 		fltCoarser = minf(fltCoarser + clampf(fltFilled - FULL, 0.05, 0.5), MOST_COARSER)
 	elif fltFilled < FULL - 0.15 and fltCoarser > 0.0:

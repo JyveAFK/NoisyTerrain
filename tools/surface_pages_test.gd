@@ -189,13 +189,13 @@ func _test_still(fltHeight: float) -> void:
 
 
 func _test_turning() -> void:
-	var objPages: SurfacePages = _make()
+	var objPages: SurfacePages = _make(32) # The default of atlas_slots.
 	var vc3Camera: Vector3 = Vector3(10.0, 1.7, 10.0)
 	_settle(objPages, vc3Camera, 0.0, 12.0)
 	_expect(_count_holes(objPages, vc3Camera, 180.0, 40.0) == 0, "turning round shows no hole near you, even before anything is baked")
 	_settle(objPages, vc3Camera, 180.0, 12.0)
 	var intAgain: int = _settle(objPages, vc3Camera, 0.0, 12.0)
-	_expect(intAgain >= 0 and intAgain < 200, "turning all the way back bakes %d of %d tiles again" % [intAgain, objPages.intWanted])
+	_expect(intAgain == 0, "turning all the way back bakes %d of %d tiles again" % [intAgain, objPages.intWanted])
 	for intGlance: int in 2: # The first one may still bake what the glance shows.
 		_settle(objPages, vc3Camera, 8.0, 12.0)
 		intAgain = _settle(objPages, vc3Camera, 0.0, 12.0)
