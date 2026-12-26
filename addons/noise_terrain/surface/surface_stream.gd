@@ -12,6 +12,8 @@ const LEVELS: int = 9
 ## Seconds between two looks at what the camera needs, and the metres of flight that bring the next one forward.
 const PICK_SECONDS: float = 0.1
 const PICK_METRES: float = 32.0
+## Milliseconds of a frame spent on that look, which goes on in the next frames. In fast flight it is done in one go.
+const PICK_MS: float = 0.5
 ## Most tasks on worker threads at once, and the pages each one takes on.
 const MOST_TASKS: int = 2
 const PAGES_PER_TASK: int = 6
@@ -23,7 +25,7 @@ var objBaker: SurfaceBaker
 var objPages: SurfacePages = SurfacePages.new()
 ## Off holds the tiles as they are.
 var bolRunning: bool = true
-## Processor time of the last pick and of the last frame's baking (ms).
+## Processor time, in one frame, of the last pick (its longest share) and of the last baking (ms).
 var fltPickMs: float = 0.0
 var fltBakeMs: float = 0.0
 ## Off = no worker threads. Set it before start().
@@ -42,6 +44,7 @@ var _objMutex: Mutex = Mutex.new()
 var _bolClosing: bool = false
 var _texLookup: Texture2DArray
 var _matArray: Array[ShaderMaterial] = []
+var _fltLongestMs: float = 0.0
 var _fltPicked: float = -1000.0
 var _vc3Picked: Vector3 = Vector3.INF
 
@@ -113,9 +116,18 @@ func update(nodCamera: Camera3D, fltOriginX: float = 0.0, fltOriginZ: float = 0.
 	if bolMoved:
 		objPages.move_origin(fltOriginX, fltOriginZ)
 	var fltNow: float = float(Time.get_ticks_usec()) / 1000000.0
-	var bolPick: bool = bolMoved or fltNow - _fltPicked >= PICK_SECONDS or vc3Camera.distance_to(_vc3Picked) > PICK_METRES
-	if bolPick:
-		_pick(nodCamera, fltNow)
+	var bolFar: bool = bolMoved or vc3Camera.distance_to(_vc3Picked) > PICK_METRES
+	var bolBegin: bool = bolFar or (fltNow - _fltPicked >= PICK_SECONDS and not objPages.is_picking())
+	var bolThrough: bool = false
+	if bolBegin or objPages.is_picking():
+		var intPickStarted: int = Time.get_ticks_usec()
+		if bolBegin:
+			_begin_pick(nodCamera, fltNow)
+			_fltLongestMs = 0.0
+		bolThrough = objPages.continue_pick(-1.0 if bolFar else PICK_MS)
+		_fltLongestMs = maxf(_fltLongestMs, float(Time.get_ticks_usec() - intPickStarted) / 1000.0)
+		if bolThrough:
+			fltPickMs = _fltLongestMs
 	if _bolLand:
 		_fetch_fields(intTasks)
 	var intStarted: int = Time.get_ticks_usec()
@@ -129,12 +141,11 @@ func update(nodCamera: Camera3D, fltOriginX: float = 0.0, fltOriginZ: float = 0.
 		if objPages.intChangedLevels & (1 << intLevel):
 			_texLookup.update_layer(_make_level_image(intLevel), intLevel)
 	objPages.intChangedLevels = 0
-	if bolPick:
+	if bolBegin or bolThrough:
 		_give_view()
 
 
-func _pick(nodCamera: Camera3D, fltNow: float) -> void:
-	var intStarted: int = Time.get_ticks_usec()
+func _begin_pick(nodCamera: Camera3D, fltNow: float) -> void:
 	_fltPicked = fltNow
 	_vc3Picked = nodCamera.global_position
 	var vc2Pixels: Vector2 = nodCamera.get_viewport().get_visible_rect().size * nodCamera.get_viewport().scaling_3d_scale
@@ -143,9 +154,8 @@ func _pick(nodCamera: Camera3D, fltNow: float) -> void:
 	var fltPixel: float = fltTall / maxf(vc2Pixels.y if nodCamera.keep_aspect == Camera3D.KEEP_HEIGHT else vc2Pixels.x, 1.0)
 	objPages.fltReach = _resSurface.reach + PICK_METRES
 	# Near and far come first: only the four sides matter here.
-	objPages.pick(_vc3Picked, -nodCamera.global_basis.z.normalized(), nodCamera.get_frustum().slice(2), fltPixel,
+	objPages.begin_pick(_vc3Picked, -nodCamera.global_basis.z.normalized(), nodCamera.get_frustum().slice(2), fltPixel,
 			float(_resSurface.slant_samples), fltNow)
-	fltPickMs = float(Time.get_ticks_usec() - intStarted) / 1000.0
 
 
 ## Takes in what the workers found out about the ground, and asks them for the most urgent pages they don't have yet.

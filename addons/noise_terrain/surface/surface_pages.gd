@@ -24,6 +24,8 @@ const LEVEL_MARGIN: float = 0.05
 ## How much of the spread of a page's slopes counts when deciding whether finer pages are needed. All of it (1) asks for
 ## twice the tiles, none misses a few percent of the ones hills need (surface_terrain_test.gd counts them).
 const NEAR_SPREAD: float = 0.03
+## Pages of this level and coarser ones are looked at one by one, so that a pick can stop between them.
+const SPLIT_LEVEL: int = 4
 const _ENTRY_BYTES: int = 4
 const _LEVEL_BYTES: int = WINDOW * WINDOW * _ENTRY_BYTES
 const _NEVER: float = -1.0e9
@@ -58,7 +60,13 @@ var _intFreeArray: Array[int] = []
 var _vc2CornerArray: Array[Vector2i] = [] # The first page of each window.
 var _bolStarted: bool = false
 var _varMissingArray: Array[Array] = [] # [order, page], first one first.
-var _fltNow: float = 0.0
+var _fltNow: float = 0.0 # When the last finished pick began.
+
+# The pick going on. Its results replace those above once it is through.
+var _varQueueArray: Array[Array] = [] # [level, x, z, shape] still to be looked at.
+var _varFoundArray: Array[Array] = []
+var _intFound: int = 0
+var _fltPickNow: float = 0.0
 
 # The view during a pick.
 var _vc3Camera: Vector3 = Vector3.ZERO
@@ -76,6 +84,7 @@ func setup(intSlotsAcross: int, intLevelCount: int = 9) -> void:
 	dicShapes.clear()
 	_intFreeArray.clear()
 	_varMissingArray.clear()
+	_varQueueArray.clear()
 	var intSlots: int = intSlotsAcross * intSlotsAcross
 	_vc3PageArray.resize(intSlots)
 	_fltWantedArray.resize(intSlots)
@@ -156,25 +165,57 @@ func _needed_level(fltAcross: float, fltDistance: float, fltDeep: float, fltFaci
 	return log(maxf(maxf(fltDetail, fltAcross / NEAR_PAGES), 0.0001)) / log(2.0)
 
 
-## Works out which pages are wanted now. Everything is in the scene's coordinates.
+## Works out which pages are wanted now, in one go. Everything is in the scene's coordinates.
 ## vc3Forward: where the camera looks. plnViewArray: its frustum, normals outwards. fltPixel: size of a pixel 1 m away.
 ## fltSamples: how many samples the ground shader takes along a slant. fltNow: seconds.
 func pick(vc3Camera: Vector3, vc3Forward: Vector3, plnViewArray: Array[Plane], fltPixel: float, fltSamples: float, fltNow: float) -> void:
+	begin_pick(vc3Camera, vc3Forward, plnViewArray, fltPixel, fltSamples, fltNow)
+	continue_pick(-1.0)
+
+
+## The same, bit by bit: call continue_pick() until it says that it is through. Until then the last pick's results stay.
+## The windows move at once.
+func begin_pick(vc3Camera: Vector3, vc3Forward: Vector3, plnViewArray: Array[Plane], fltPixel: float, fltSamples: float, fltNow: float) -> void:
 	_vc3Camera = vc3Camera
 	_vc3Forward = vc3Forward
 	_plnViewArray = plnViewArray
 	_fltPixel = fltPixel
 	_fltSamples = fltSamples
-	_fltNow = fltNow
+	_fltPickNow = fltNow
 	_fltCoarserScale = pow(2.0, fltCoarser)
 	_move_windows()
-	_varMissingArray.clear()
-	intWanted = 0
+	_varQueueArray.clear()
+	_varFoundArray = []
+	_intFound = 0
 	var intTop: int = intLevels - 1
 	var vc2Corner: Vector2i = _vc2CornerArray[intTop]
 	for intZ: int in WINDOW:
 		for intX: int in WINDOW:
-			_visit(intTop, vc2Corner.x + intX, vc2Corner.y + intZ, dicShapes.get(Vector3i(intTop, vc2Corner.x + intX, vc2Corner.y + intZ), null))
+			_varQueueArray.append([intTop, vc2Corner.x + intX, vc2Corner.y + intZ, dicShapes.get(Vector3i(intTop, vc2Corner.x + intX, vc2Corner.y + intZ), null)])
+
+
+func is_picking() -> bool:
+	return not _varQueueArray.is_empty()
+
+
+## Goes on for this many milliseconds, or to the end if negative. Returns whether the pick is through.
+func continue_pick(fltMs: float) -> bool:
+	var intStop: int = Time.get_ticks_usec() + roundi(fltMs * 1000.0)
+	while not _varQueueArray.is_empty():
+		var varNext: Array = _varQueueArray.pop_back()
+		_visit(varNext[0], varNext[1], varNext[2], varNext[3])
+		if fltMs >= 0.0 and Time.get_ticks_usec() >= intStop and not _varQueueArray.is_empty():
+			return false
+	_fltNow = _fltPickNow
+	intWanted = _intFound
+	_varMissingArray = []
+	for varFound: Array in _varFoundArray:
+		var intSlot: int = _dicSlots.get(varFound[1], -1)
+		if intSlot >= 0: # Baked in the meantime.
+			_fltWantedArray[intSlot] = _fltNow
+		else:
+			_varMissingArray.append(varFound)
+	_varFoundArray = []
 	_varMissingArray.sort() # By the first item: coarse before fine, then near before far.
 	# For the next pick. The gap between the two limits stops it from going up and down for ever.
 	var fltFilled: float = float(intWanted) / float(get_slot_count())
@@ -182,6 +223,7 @@ func pick(vc3Camera: Vector3, vc3Forward: Vector3, plnViewArray: Array[Plane], f
 		fltCoarser = minf(fltCoarser + clampf(fltFilled - FULL, 0.05, 0.5), MOST_COARSER)
 	elif fltFilled < FULL - 0.15 and fltCoarser > 0.0:
 		fltCoarser = maxf(fltCoarser - 0.05, 0.0)
+	return true
 
 
 func _visit(intLevel: int, intX: int, intZ: int, objShape: SurfaceFields.Shape) -> void:
@@ -231,20 +273,23 @@ func _visit(intLevel: int, intX: int, intZ: int, objShape: SurfaceFields.Shape) 
 		bolWanted = _needed_level(maxf(fltFarX, fltFarZ), sqrt(fltFarAway * fltFarAway + fltFarUp * fltFarUp),
 				fltDeep + fltDeepRange, fltFacing - fltSpread * fltFarAway) >= float(intLevel - 1) - LEVEL_MARGIN
 	if bolWanted:
-		intWanted += 1
+		_intFound += 1
 		var vc3Page: Vector3i = Vector3i(intLevel, intX, intZ)
 		var intSlot: int = _dicSlots.get(vc3Page, -1)
 		if intSlot >= 0:
-			_fltWantedArray[intSlot] = _fltNow
+			_fltWantedArray[intSlot] = _fltPickNow
 		else:
-			_varMissingArray.append([float(intLevels - intLevel) * 100000.0 + fltAway, vc3Page])
+			_varFoundArray.append([float(intLevels - intLevel) * 100000.0 + fltAway, vc3Page])
 	if not bolSeen or intLevel == 0 or fltHigh < fltLowest or (bolLand and objShape == null):
 		return
 	var fltNearUp: float = maxf(absf(fltMiddle) - fltHalfTall, 0.0)
 	if _needed_level(maxf(fltNearX, fltNearZ), sqrt(fltAway * fltAway + fltNearUp * fltNearUp), fltDeep - fltDeepRange,
 			fltFacing + NEAR_SPREAD * fltSpread * fltFarAway) < float(intLevel) + LEVEL_MARGIN:
 		for intChild: int in 4:
-			_visit(intLevel - 1, intX * 2 + (intChild & 1), intZ * 2 + (intChild >> 1), objShape)
+			if intLevel > SPLIT_LEVEL:
+				_varQueueArray.append([intLevel - 1, intX * 2 + (intChild & 1), intZ * 2 + (intChild >> 1), objShape])
+			else:
+				_visit(intLevel - 1, intX * 2 + (intChild & 1), intZ * 2 + (intChild >> 1), objShape)
 
 
 ## Whether any of a square box may be in view. Its middle is given from the camera.

@@ -13,6 +13,8 @@ const BORDER_PIXELS: int = 4
 const TILE_PIXELS: int = PAGE_PIXELS + 2 * BORDER_PIXELS
 ## Patches that hide repeats are numbered up to here, then start again. Also in surface_bake.gdshader.
 const GRID_WRAP: float = 65536.0
+## Metres across the grid that ragged edges are made on. Also in surface_bake.gdshader.
+const EDGE_GRID: float = 4.0
 ## Coarser levels end up this much rougher per level, in place of the bumps they can't show.
 const ROUGHER_PER_LEVEL: float = 0.06
 
@@ -111,6 +113,10 @@ func bake_tile(vc2Slot: Vector2i, intLevel: int, vc2Page: Vector2i, imgFields: I
 	_matBake.set_shader_parameter("layer_height", vc4HeightArray)
 	_matBake.set_shader_parameter("layer_steep", vc4SteepArray)
 	_matBake.set_shader_parameter("layer_moist", vc4MoistArray)
+	_matBake.set_shader_parameter("edge_place", Vector4(fposmod(floorf(fltCornerX / EDGE_GRID), GRID_WRAP), fposmod(floorf(fltCornerZ / EDGE_GRID), GRID_WRAP),
+		fposmod(fltCornerX, EDGE_GRID) / EDGE_GRID, fposmod(fltCornerZ, EDGE_GRID) / EDGE_GRID))
+	_matBake.set_shader_parameter("edge_step", fltPageSize / EDGE_GRID)
+	_matBake.set_shader_parameter("edge_wander", _resSurface.edge_wander)
 	_matBake.set_shader_parameter("height_blend", _resSurface.height_blend)
 	_matBake.set_shader_parameter("sharpness", _resSurface.sharpness)
 	_matBake.set_shader_parameter("coarse_roughness", minf(float(intLevel) * ROUGHER_PER_LEVEL, 0.5))

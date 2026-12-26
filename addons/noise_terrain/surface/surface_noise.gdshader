@@ -7,6 +7,8 @@ render_mode blend_disabled; // Compatibility blends by alpha without it.
 const int RECIPE_LOOSE_ROCK = 0;
 const int RECIPE_GRAVEL = 1;
 const int RECIPE_SLABS = 2;
+const int RECIPE_FINE_ROCK = 3;
+const int RECIPE_GRASS = 4;
 
 uniform int recipe = 0;
 uniform int noise_seed = 1;
@@ -190,14 +192,121 @@ vec3 slabs(vec2 uv) {
 	return vec3(clamp(h / 0.024, 0.0, 1.0), colour, mix(0.96, 0.80, body));
 }
 
+// Bare rock broken into tilted faces: the highest of the pointed blocks round here, on a grid of `count` cells.
+// Gives the height in cells and a random number for the block.
+vec2 rock_faces(vec2 uv, int count, int salt) {
+	vec2 p = uv * float(count);
+	ivec2 cell = ivec2(floor(p));
+	vec2 best = vec2(-10.0, 0.0);
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			ivec2 c = cell + ivec2(x, y);
+			vec4 a = random4(c, count, salt);
+			vec4 b = random4(c, count, salt + 1);
+			vec2 d = p - (vec2(c) + 0.5 + (a.xy - 0.5) * 0.8);
+			float turn = a.z * TAU;
+			d = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * d;
+			// One long, gentle side and three short ones. All steep enough to end before the next cell but one.
+			float side = max(max(-d.x * 1.5, d.x * 0.55), abs(d.y) * mix(0.7, 1.2, b.x));
+			float h = 0.35 * a.w - side;
+			if (h > best.x) {
+				best = vec2(h, b.y);
+			}
+		}
+	}
+	return best;
+}
+
+// Weathered bedrock: broken faces in three sizes, fine cracks, and crumbs in the hollows.
+vec3 fine_rock(vec2 uv) {
+	vec2 bent = uv + 0.012 * vec2(layered_noise(uv, 8, 4, 700), layered_noise(uv, 8, 4, 710))
+			+ 0.0030 * vec2(layered_noise(uv, 60, 3, 715), layered_noise(uv, 60, 3, 718));
+	vec2 large = rock_faces(bent, 9, 720);
+	vec2 middle = rock_faces(bent + 0.31, 24, 730);
+	vec2 small = rock_faces(bent + 0.67, 64, 740);
+	float broad = layered_noise(uv, 4, 4, 750);
+	float worn = smoothstep(-0.25, 0.25, layered_noise(uv, 6, 3, 755)); // Smooth in places, broken in others.
+	float grain = layered_noise(uv, 110, 3, 760);
+	float h = 0.0085 * broad + 0.040 * large.x + mix(0.012, 0.026, worn) * middle.x + mix(0.003, 0.012, worn) * small.x;
+	float crack = 1.0 - smoothstep(0.0, 0.035, abs(layered_noise(bent, 7, 4, 770)));
+	crack *= smoothstep(0.0, 0.2, layered_noise(uv, 5, 2, 775));
+	h += -0.0045 * crack + 0.0009 * grain;
+	float colour = 0.56 + 0.16 * (large.y - 0.5) + 0.14 * (middle.y - 0.5) + 0.10 * (small.y - 0.5)
+			+ 0.35 * middle.x + 0.25 * layered_noise(uv, 14, 5, 780) + 0.10 * grain - 0.22 * crack;
+	vec3 ground = vec3(h, clamp(colour, 0.37, 1.0), 0.88);
+	float floor_height = -0.021 + 0.006 * layered_noise(uv, 9, 4, 790);
+	if (h < floor_height) { // Earth and crumbs fill the hollows.
+		ground = vec3(floor_height + 0.0010 * grain, 0.24 + 0.14 * layered_noise(uv, 40, 4, 795), 0.95);
+		vec3 crumbs = vec3(0.0, 0.0, 0.9);
+		add_stones(uv, 90, 800, 0.55, 0.5, 0.05, crumbs);
+		if (crumbs.y > 0.0) {
+			ground = vec3(ground.x + crumbs.x, crumbs.y, crumbs.z);
+		}
+	}
+	return vec3(clamp((ground.x + 0.036) / 0.056, 0.0, 1.0), ground.yz);
+}
+
+// One lot of grass blades, on a grid of `count` cells. Each is a bent, pointed strip that rises from its root to its tip.
+void add_blades(vec2 uv, int count, int salt, float chance, float tall, vec2 lean, inout vec3 ground) {
+	vec2 p = uv * float(count);
+	ivec2 cell = ivec2(floor(p));
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			ivec2 c = cell + ivec2(x, y);
+			vec4 a = random4(c, count, salt);
+			if (a.x > chance) {
+				continue;
+			}
+			vec4 b = random4(c, count, salt + 1);
+			float turn = a.w * TAU;
+			vec2 way = normalize(vec2(cos(turn), sin(turn)) + lean);
+			float reach = mix(0.7, 1.3, b.x); // Blade length, in cells: it starts on one side of its middle, and ends on the other.
+			vec2 d = p - (vec2(c) + 0.5 + (a.yz - 0.5) * 0.6) + way * reach * 0.5;
+			float along = dot(d, way) / reach;
+			if (along <= 0.0 || along >= 1.0) {
+				continue;
+			}
+			float across = dot(d, vec2(-way.y, way.x)) + (b.y - 0.5) * 0.5 * along * (1.0 - along);
+			float width = 0.075 * (1.0 - along * along) * mix(0.7, 1.2, b.z);
+			float off = abs(across) / max(width, 0.001);
+			if (off >= 1.0) {
+				continue;
+			}
+			float h = tall * mix(0.6, 1.0, b.w) * (0.25 + 0.75 * along * (1.6 - 0.6 * along)) - 0.05 * off * off;
+			if (h > ground.x) {
+				ground = vec3(h, 0.40 + 0.34 * along + 0.24 * (b.z - 0.5) + (a.y > 0.93 ? 0.2 : 0.0), 0.85);
+			}
+		}
+	}
+}
+
+// Short grass seen from above: tufts of blades with earth between them.
+vec3 grass(vec2 uv) {
+	float soil = layered_noise(uv, 10, 6, 900);
+	float grain = layered_noise(uv, 110, 3, 910);
+	vec3 ground = vec3(0.10 + 0.10 * soil + 0.04 * grain, 0.26 + 0.22 * soil + 0.16 * grain, 0.95); // Earth, and dead grass on it.
+	float tuft = smoothstep(-0.28, 0.22, layered_noise(uv, 7, 3, 920) + 0.6 * layered_noise(uv, 17, 2, 925) + 0.12);
+	vec2 lean = 1.8 * vec2(layered_noise(uv, 5, 2, 930), layered_noise(uv, 5, 2, 935));
+	for (int i = 0; i < 16; i++) {
+		int count = 34 + (i % 3) * 9;
+		add_blades(uv + vec2(0.137, 0.071) * float(i), count, 940 + i * 2, mix(0.45, 1.0, tuft),
+				mix(0.35, 0.85, tuft) * (0.7 + 0.02 * float(i)), lean, ground);
+	}
+	return vec3(clamp(ground.x, 0.0, 1.0), ground.yz);
+}
+
 void blit() {
 	vec3 shape;
 	if (recipe == RECIPE_LOOSE_ROCK) {
 		shape = loose_rock(UV);
 	} else if (recipe == RECIPE_GRAVEL) {
 		shape = gravel(UV);
-	} else {
+	} else if (recipe == RECIPE_SLABS) {
 		shape = slabs(UV);
+	} else if (recipe == RECIPE_FINE_ROCK) {
+		shape = fine_rock(UV);
+	} else {
+		shape = grass(UV);
 	}
 	COLOR0 = vec4(clamp(shape, 0.0, 1.0), 1.0);
 	COLOR1 = vec4(0.0); // Not used, see _make() in surface_library.gd.

@@ -25,6 +25,7 @@ var _strStage: String = ""
 var _fltTileMs: float = 0.0
 var _bolGrey: bool = false
 var _bolLevels: bool = false
+var _bolDetail: bool = true
 
 @onready var _nodGround: MeshInstance3D = $Ground
 @onready var _nodSun: DirectionalLight3D = $Sun
@@ -105,6 +106,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if evtKey == null or not evtKey.pressed or evtKey.echo:
 		return
 	match evtKey.keycode:
+		KEY_T:
+			_bolDetail = not _bolDetail
+			_matGround.set_shader_parameter("detail_on", _bolDetail)
 		KEY_G:
 			set_plain_grey(not _bolGrey)
 		KEY_L:
@@ -140,10 +144,10 @@ func _process(fltDelta: float) -> void:
 			objPages.get_used_count(), objPages.get_slot_count(), objPages.intWanted, objPages.get_missing_count(),
 			"   %.1f levels coarser to fit" % objPages.fltCoarser if objPages.fltCoarser > 0.0 else "", objPages.intBaked,
 			objStream.objBaker.get_memory_mb(), "half float" if surface.half_float else "8 bit", _fltTileMs, objStream.fltPickMs, surface.slant_samples]
-	_nodInfo.text = "%d fps   drawing %.2f ms on the graphics card   %.0f, %.0f   %.1f m up   %.0f m/s\n%s\nsun %d° high\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   Arrows: sun\nG: plain grey   L: tile levels   K: samples per pixel   F: half float or 8 bit   F3: hide or show all this" % [
+	_nodInfo.text = "%d fps   drawing %.2f ms on the graphics card   %.0f, %.0f   %.1f m up   %.0f m/s\n%s\nsun %d° high\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   Arrows: sun\nT: detail %s   G: plain grey   L: tile levels   K: samples per pixel   F: half float or 8 bit   F3: hide or show all this" % [
 		Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
 		_nodCamera.position.x + fltOriginX, _nodCamera.position.z + fltOriginZ, _nodCamera.position.y, _nodCamera.get("speed"),
-		strState, roundi(sun_height)]
+		strState, roundi(sun_height), "on" if _bolDetail else "off"]
 
 
 ## Moves the origin, the ground and the tiles along with the camera.

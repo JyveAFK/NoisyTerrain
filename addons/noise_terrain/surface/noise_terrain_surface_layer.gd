@@ -4,7 +4,7 @@ extends Resource
 ## is, its colours, and where it goes. List some in NoiseTerrainSurface's `layers`.
 
 ## What a noise-made surface looks like. The order matches the RECIPE_ numbers in surface_noise.gdshader.
-enum Recipe { LOOSE_ROCK, GRAVEL, SLABS }
+enum Recipe { LOOSE_ROCK, GRAVEL, SLABS, FINE_ROCK, GRASS }
 
 ## How the repeats of the texture are hidden. The order matches the BREAK_ numbers in surface_bake.gdshader.
 ## MIX: patches are shifted, turned and mixed into each other. For loose ground.
@@ -68,4 +68,12 @@ func get_gradient() -> Gradient:
 			objGradient.offsets = PackedFloat32Array([0.0, 0.3, 0.36, 0.7, 1.0])
 			objGradient.colors = PackedColorArray([Color(0.15, 0.13, 0.11), Color(0.36, 0.31, 0.25),
 				Color(0.34, 0.33, 0.29), Color(0.47, 0.45, 0.40), Color(0.60, 0.58, 0.52)])
+		Recipe.FINE_ROCK:
+			objGradient.offsets = PackedFloat32Array([0.0, 0.3, 0.36, 0.7, 1.0])
+			objGradient.colors = PackedColorArray([Color(0.17, 0.15, 0.13), Color(0.36, 0.32, 0.27),
+				Color(0.29, 0.28, 0.26), Color(0.46, 0.45, 0.41), Color(0.61, 0.60, 0.56)])
+		Recipe.GRASS:
+			objGradient.offsets = PackedFloat32Array([0.0, 0.3, 0.36, 0.7, 1.0])
+			objGradient.colors = PackedColorArray([Color(0.13, 0.11, 0.08), Color(0.30, 0.25, 0.17),
+				Color(0.20, 0.25, 0.10), Color(0.40, 0.46, 0.20), Color(0.66, 0.64, 0.38)])
 	return objGradient
