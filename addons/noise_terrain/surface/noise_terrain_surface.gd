@@ -6,6 +6,13 @@ extends Resource
 ## The most layers the bake shader takes. The same number is in surface_bake.gdshader.
 const MAX_LAYERS: int = 8
 
+## What get_light() caps the settings at: 120 MB of tiles, in textures of 3960 pixels: some phones take no more than 4096.
+## 512-pixel layers, few tiles and samples.
+const LIGHT_SLOTS: int = 15
+const LIGHT_TEXTURE: int = 512
+const LIGHT_TILES: int = 2
+const LIGHT_SAMPLES: int = 2
+
 ## The order matches surface_debug in terrain.gdshader.
 enum DebugView { OFF, LEVELS, STAND_INS }
 
@@ -23,7 +30,7 @@ enum DebugView { OFF, LEVELS, STAND_INS }
 ## Tiles kept, each way. A view needs up to 256, and a full turn about 900: with 32 x 32 (545 MB, or twice that with half_float)
 ## nothing is made again when you turn back. 24 x 24 takes 306 MB, 16 x 16 136 MB. With fewer than the view needs, the ground gets a
 ## little coarser. 10 is the least for the full reach.
-@export_enum("10 x 10:10", "12 x 12:12", "16 x 16:16", "24 x 24:24", "32 x 32:32") var atlas_slots: int = 32
+@export_enum("10 x 10:10", "12 x 12:12", "15 x 15:15", "16 x 16:16", "24 x 24:24", "32 x 32:32") var atlas_slots: int = 32
 ## Most samples along the ground per pixel, taken where it is seen at a slant. More keeps low views sharper, and costs drawing time.
 @export_enum("1:1", "2:2", "4:4") var slant_samples: int = 4
 ## For finding faults. LEVELS: each level of detail in its own colour. STAND_INS: red where a coarser tile stands in for one
@@ -47,6 +54,17 @@ enum DebugView { OFF, LEVELS, STAND_INS }
 @export var patch_seed: int = 1
 ## Metres across one patch, roughly.
 @export var patch_size: float = 40.0
+
+
+## A copy with the caps above, for the LIGHT profile. It shares the layers. Changes made to this one later don't reach it.
+func get_light() -> NoiseTerrainSurface:
+	var resLight: NoiseTerrainSurface = duplicate()
+	resLight.texture_size = mini(texture_size, LIGHT_TEXTURE)
+	resLight.half_float = false
+	resLight.atlas_slots = mini(atlas_slots, LIGHT_SLOTS)
+	resLight.tiles_per_frame = mini(tiles_per_frame, LIGHT_TILES)
+	resLight.slant_samples = mini(slant_samples, LIGHT_SAMPLES)
+	return resLight
 
 
 ## The patch noise to use. Get it once and keep it: it is made anew each time if the slot is empty.

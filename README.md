@@ -258,7 +258,7 @@ put `demo/terrain_surfaces.tres` in the slot. While running, change it with `set
 - **`edge_wander`**: how ragged the edges of a surface are (0 = smooth outlines).
 - **`reach`**: how far it goes before it has faded out (m).
 - **`atlas_slots`** and **`half_float`**: memory. 32 x 32 tiles (the default) take 545 MB and hold a full turn on the spot, so nothing is
-  made again when you turn back. 24 x 24 takes 306 MB and 16 x 16 136 MB. `half_float` doubles that for finer steps.
+  made again when you turn back. 24 x 24 takes 306 MB and 16 x 16 136 MB. The LIGHT profile uses 15 x 15 at most. `half_float` doubles that for finer steps.
 - **`tiles_per_frame`** and **`slant_samples`**: work per frame, for making tiles and for drawing.
 - **`debug_view`**: colours for the levels of detail, or red where a coarser tile stands in.
 
@@ -347,6 +347,8 @@ Forward+: the options below only act on web builds, or when you pick them.
 - `profile` (on `NoiseTerrain`): `AUTO` = full detail everywhere except web builds, which get
   the light values. `FULL` = always exactly what is set on the node. `LIGHT` = always the
   `light_view_cells`, `light_cell_resolution` and `light_tree_grid` limits.
+- `light_surface`: whether LIGHT keeps the detailed ground, if there is a `surface`. It then takes 120 MB instead of 545 MB, with
+  up to 2 samples per pixel, 2 new tiles a frame and layers of 512 pixels (`NoiseTerrainSurface.get_light()`). Off = plain ground.
 - `use_threads`: cells build on worker threads. Where threads are missing (a web export
   without thread support) it switches itself off and builds on the main thread instead,
   spending at most `main_thread_budget_ms` per frame.

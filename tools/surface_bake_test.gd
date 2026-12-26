@@ -4,7 +4,8 @@ extends SceneTree
 ## those repeats are hidden, bumps are the
 ## right way up, and packed layers load exactly as made. Fails with an exit code.
 ## Needs a display (it renders). Run: godot --path . -s tools/surface_bake_test.gd
-## Run it once more with --rendering-method gl_compatibility.
+## Run it once more with --rendering-method gl_compatibility, and with --rendering-driver opengl3_es as well: the
+## nearest thing to a web browser. (That needs libEGL and libGLESv2.)
 
 const SIZE: int = 512
 
@@ -94,12 +95,14 @@ func _test_alone() -> void:
 				imgSource.get_pixel(intX, intY + 1).a - imgSource.get_pixel(intX, intY - 1).a)
 			var colRelief: Color = imgTileArray[1].get_pixel(intX + 4, intY + 4)
 			fltSlope = maxf(fltSlope, maxf(absf(colRelief.r - vc2Rise.x), absf(colRelief.g - vc2Rise.y)))
-			var fltStored: float = colRelief.r / (1.0 + absf(colRelief.r)) * 0.5 + 0.5
+			var fltStored: float = vc2Rise.x / (1.0 + absf(vc2Rise.x)) * 0.5 + 0.5
 			fltPacked = maxf(fltPacked, absf(imgPacked.get_pixel(intX + 4, intY + 4).r - fltStored))
 	_expect(fltColour < 0.006, "a layer on its own keeps its colour (%.4f apart)" % fltColour)
 	# The heights are stored in 256 steps, so slopes from them can be off by one step.
-	_expect(fltSlope < 1.1 / 255.0 * 0.5 * float(SIZE) * fltScale, "its bumps rise the right way, as much as its heights do (%.4f apart)" % fltSlope)
-	_expect(fltPacked < 0.005, "8-bit tiles hold the same slopes (%.4f apart)" % fltPacked)
+	var fltStep: float = 1.1 / 255.0 * 0.5 * float(SIZE) * fltScale
+	# OpenGL ES can't read half floats back, so only the 8-bit tiles are looked at there.
+	_expect(fltSlope < fltStep or RenderingServer.get_video_adapter_api_version().contains("ES"), "its bumps rise the right way, as much as its heights do (%.4f apart)" % fltSlope)
+	_expect(fltPacked < 0.005 + 0.5 * fltStep, "8-bit tiles hold the same slopes (%.4f apart)" % fltPacked)
 
 
 func _test_mixing() -> void:

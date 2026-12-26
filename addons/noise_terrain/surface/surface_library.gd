@@ -9,7 +9,7 @@ extends RefCounted
 signal progress(done: int, total: int, title: String)
 
 ## Raise this after changing surface_noise.gdshader or surface_pack.gdshader: older files are then ignored.
-const VERSION: int = 1
+const VERSION: int = 2
 
 var use_cache: bool = true
 ## The files here are safe to delete at any time.
@@ -118,15 +118,22 @@ func _make(resLayer: NoiseTerrainSurfaceLayer, intSize: int) -> Array[Image]:
 	_matPack.set_shader_parameter("size", intSize)
 	_matPack.set_shader_parameter("shape", texShape)
 	_matPack.set_shader_parameter("gradient", ImageTexture.create_from_image(imgGradient))
-	var texColour: DrawableTexture2D = DrawableTexture2D.new()
-	texColour.setup(intSize, intSize, DrawableTexture2D.DRAWABLE_FORMAT_RGBAH, Color(0.0, 0.0, 0.0, 0.0))
-	var texRelief: DrawableTexture2D = DrawableTexture2D.new()
-	texRelief.setup(intSize, intSize, DrawableTexture2D.DRAWABLE_FORMAT_RGBAH, Color(0.0, 0.0, 0.0, 0.0))
-	var texExtraArray: Array[DrawableTexture2D] = [texRelief]
-	texColour.blit_rect_multi(rctAll, texSourceArray, texExtraArray, Color.WHITE, 0, _matPack)
-	var imgColour: Image = texColour.get_image()
-	imgColour.convert(Image.FORMAT_RGBA8)
+	_matPack.set_shader_parameter("relief_bytes", false)
+	var imgColour: Image = _draw_bytes(Vector2i(intSize, intSize))
 	imgColour.generate_mipmaps()
-	var imgRelief: Image = texRelief.get_image()
+	_matPack.set_shader_parameter("relief_bytes", true)
+	var imgBytes: Image = _draw_bytes(Vector2i(intSize * 2, intSize))
+	var imgRelief: Image = Image.create_from_data(intSize, intSize, false, Image.FORMAT_RGBAH, imgBytes.get_data())
 	imgRelief.generate_mipmaps()
 	return [imgColour, imgRelief]
+
+
+func _draw_bytes(vc2Size: Vector2i) -> Image:
+	var texSourceArray: Array[Texture2D] = [_texWhite]
+	var texDrawn: DrawableTexture2D = DrawableTexture2D.new()
+	texDrawn.setup(vc2Size.x, vc2Size.y, DrawableTexture2D.DRAWABLE_FORMAT_RGBA8, Color(0.0, 0.0, 0.0, 0.0))
+	var texUnused: DrawableTexture2D = DrawableTexture2D.new() # See _make().
+	texUnused.setup(vc2Size.x, vc2Size.y, DrawableTexture2D.DRAWABLE_FORMAT_RGBA8, Color(0.0, 0.0, 0.0, 0.0))
+	var texUnusedArray: Array[DrawableTexture2D] = [texUnused]
+	texDrawn.blit_rect_multi(Rect2i(Vector2i.ZERO, vc2Size), texSourceArray, texUnusedArray, Color.WHITE, 0, _matPack)
+	return texDrawn.get_image()

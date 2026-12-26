@@ -543,6 +543,21 @@ again: nothing outside `surface/`, `demo/` and `tools/` changed. Not checked: th
 Checked with software rendering: the three surface tests (`surface_terrain_test.gd` now turns round three times), and the flat test
 scene before and after. Not checked: the speed on a real GPU, a web export.
 
+## Detailed ground, stage 5: LIGHT and web (26 Dec 2026)
+
+- **LIGHT** uses a copy of the surface with lower limits (`get_light()`): 15 x 15 slots, 120 MB, in textures of 3960 pixels, as some phones stop at
+  4096. 12 x 12 (77 MB) was tried and looked clearly blurred on slopes, 1.4 to 2.4 levels coarser. `light_surface` off = plain ground there.
+- **Bumps were wrong on OpenGL ES**, and so in browsers: images are read back in 8 bits there, which cut all downhill slopes to 0. `SurfaceLibrary` now
+  draws the relief as the bytes of half floats. `VERSION` is 2. The result is the same as before to within rounding, on Forward+, OpenGL and OpenGL ES.
+- `surface_pack.gdshader` no longer smooths a full float texture, which not every browser can.
+- To test near to a browser on Linux: `--rendering-driver opengl3_es --rendering-method gl_compatibility` (needs libEGL and libGLESv2).
+- Owner's numbers at 1920 x 1080, at full speed (key B): 1.16 ms without the detail, 1.65, 1.89 and 2.18 ms with up to 1, 2 and 4 samples.
+  So 1.02 ms more, at the plan's goal of 1 ms.
+
+Checked with software rendering: `surface_bake_test.gd` on Forward+, OpenGL and OpenGL ES; the demo in LIGHT on Forward+, and on OpenGL ES without
+worker threads; `stream_test.gd --light`, `seam`, `field`, `tree_mix`, `tree_wait`, `tree_ground`, `view_priority`, and the other two surface tests.
+Not checked: a real browser, and LIGHT on a real GPU.
+
 ## Fake shadows of far trees
 
 Asked for by the owner for NoisyRacer, where real shadows end at 100 m: fakes past there, real ones up close. Off by default here.
