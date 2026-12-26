@@ -10,10 +10,6 @@ extends RefCounted
 const PAGE_PIXELS: int = 256
 ## Extra pixels on each side of a tile, so that smooth filtering never reads the tile next to it.
 const BORDER_PIXELS: int = 4
-## Steps across a page in the fields, and the longest a step may get (m): coarse pages take more of them, or their
-## patches would not match those of the finer ones.
-const FIELD_STEPS: int = 8
-const FIELD_STEP_LONGEST: float = 8.0
 const TILE_PIXELS: int = PAGE_PIXELS + 2 * BORDER_PIXELS
 ## Patches that hide repeats are numbered up to here, then start again. Also in surface_bake.gdshader.
 const GRID_WRAP: float = 65536.0
@@ -22,7 +18,7 @@ const ROUGHER_PER_LEVEL: float = 0.06
 
 var _resSurface: NoiseTerrainSurface
 var _objLibrary: SurfaceLibrary
-var _objPatchNoise: FastNoiseLite
+var _objFields: SurfaceFields = SurfaceFields.new()
 var _matBake: ShaderMaterial = ShaderMaterial.new()
 var _texColour: DrawableTexture2D = DrawableTexture2D.new()
 var _texExtraArray: Array[DrawableTexture2D] = []
@@ -37,7 +33,7 @@ static func get_page_size(intLevel: int) -> float:
 func setup(resSurface: NoiseTerrainSurface, objLibrary: SurfaceLibrary, vc2Slots: Vector2i) -> void:
 	_resSurface = resSurface
 	_objLibrary = objLibrary
-	_objPatchNoise = resSurface.make_patch_noise()
+	_objFields.setup(resSurface)
 	var intFormat: DrawableTexture2D.DrawableFormat = DrawableTexture2D.DRAWABLE_FORMAT_RGBAH if resSurface.half_float \
 			else DrawableTexture2D.DRAWABLE_FORMAT_RGBA8
 	var vc2Size: Vector2i = vc2Slots * TILE_PIXELS
@@ -69,7 +65,10 @@ func get_memory_mb() -> float:
 
 
 ## Draws one page into one slot. Reads the surface's settings afresh each time.
-func bake_tile(vc2Slot: Vector2i, intLevel: int, vc2Page: Vector2i) -> void:
+## imgFields: what the ground is like there, from SurfaceFields.make(). Null = flat ground, worked out here.
+func bake_tile(vc2Slot: Vector2i, intLevel: int, vc2Page: Vector2i, imgFields: Image = null) -> void:
+	if imgFields == null:
+		imgFields = _objFields.make(Vector3i(intLevel, vc2Page.x, vc2Page.y))[0]
 	var fltPageSize: float = get_page_size(intLevel)
 	# In 64-bit here: large world positions would shimmer in a shader.
 	var fltCornerX: float = float(vc2Page.x) * fltPageSize
@@ -77,6 +76,9 @@ func bake_tile(vc2Slot: Vector2i, intLevel: int, vc2Page: Vector2i) -> void:
 	var vc4PlaceArray: PackedVector4Array = PackedVector4Array()
 	var vc4LookArray: PackedVector4Array = PackedVector4Array()
 	var vc4RuleArray: PackedVector4Array = PackedVector4Array()
+	var vc4HeightArray: PackedVector4Array = PackedVector4Array()
+	var vc4SteepArray: PackedVector4Array = PackedVector4Array()
+	var vc4MoistArray: PackedVector4Array = PackedVector4Array()
 	var vc4GridArray: PackedVector4Array = PackedVector4Array()
 	var vc4BreakArray: PackedVector4Array = PackedVector4Array()
 	var intLayers: int = mini(_resSurface.layers.size(), NoiseTerrainSurface.MAX_LAYERS)
@@ -90,6 +92,9 @@ func bake_tile(vc2Slot: Vector2i, intLevel: int, vc2Page: Vector2i) -> void:
 		vc4LookArray.append(Vector4(colTint.r, colTint.g, colTint.b, resLayer.own_colour))
 		vc4RuleArray.append(Vector4(resLayer.patch_from, resLayer.patch_to, maxf(resLayer.patch_soft, 0.001),
 			SurfaceLibrary.get_slope_scale(resLayer) * _resSurface.bump_strength))
+		vc4HeightArray.append(Vector4(resLayer.height_from, resLayer.height_to, maxf(resLayer.height_soft, 0.01), 0.0))
+		vc4SteepArray.append(Vector4(resLayer.steep_from, resLayer.steep_to, maxf(resLayer.steep_soft, 0.01), 0.0))
+		vc4MoistArray.append(Vector4(resLayer.moist_from, resLayer.moist_to, maxf(resLayer.moist_soft, 0.001), 0.0))
 		# Which patches are here. They sit on a slanted grid, so that three always meet at a point.
 		var fltBreak: float = maxf(resLayer.break_size, 0.01)
 		var fltGridX: float = (fltCornerX - fltCornerZ / sqrt(3.0)) / fltBreak
@@ -103,24 +108,12 @@ func bake_tile(vc2Slot: Vector2i, intLevel: int, vc2Page: Vector2i) -> void:
 	_matBake.set_shader_parameter("layer_place", vc4PlaceArray)
 	_matBake.set_shader_parameter("layer_look", vc4LookArray)
 	_matBake.set_shader_parameter("layer_rule", vc4RuleArray)
+	_matBake.set_shader_parameter("layer_height", vc4HeightArray)
+	_matBake.set_shader_parameter("layer_steep", vc4SteepArray)
+	_matBake.set_shader_parameter("layer_moist", vc4MoistArray)
 	_matBake.set_shader_parameter("height_blend", _resSurface.height_blend)
 	_matBake.set_shader_parameter("sharpness", _resSurface.sharpness)
 	_matBake.set_shader_parameter("coarse_roughness", minf(float(intLevel) * ROUGHER_PER_LEVEL, 0.5))
-	_matBake.set_shader_parameter("fields", _make_field_patch(fltCornerX, fltCornerZ, fltPageSize))
+	_matBake.set_shader_parameter("fields", ImageTexture.create_from_image(imgFields))
 	_texColour.blit_rect_multi(Rect2i(vc2Slot * TILE_PIXELS, Vector2i(TILE_PIXELS, TILE_PIXELS)), _texSourceArray,
 			_texExtraArray, Color.WHITE, 0, _matBake)
-
-
-## What the ground is like across a page: FIELD_STEPS steps or more, plus one on each side for the border. Samples
-## sit on the same world positions as the next page's, so tiles agree along their edges.
-## Only patch noise so far. Height, steepness and moisture come with the terrain, in stage 3.
-func _make_field_patch(fltCornerX: float, fltCornerZ: float, fltPageSize: float) -> ImageTexture:
-	var intSteps: int = maxi(FIELD_STEPS, ceili(fltPageSize / FIELD_STEP_LONGEST))
-	var intSamples: int = intSteps + 3
-	var fltStep: float = fltPageSize / float(intSteps)
-	var imgFields: Image = Image.create_empty(intSamples, intSamples, false, Image.FORMAT_RGBAH)
-	for intZ: int in intSamples:
-		for intX: int in intSamples:
-			var fltNoise: float = _objPatchNoise.get_noise_2d(fltCornerX + float(intX - 1) * fltStep, fltCornerZ + float(intZ - 1) * fltStep)
-			imgFields.set_pixel(intX, intZ, Color(clampf(0.5 + 0.5 * fltNoise, 0.0, 1.0), 0.0, 0.0, 1.0))
-	return ImageTexture.create_from_image(imgFields)

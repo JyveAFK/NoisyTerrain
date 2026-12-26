@@ -7,6 +7,9 @@ const int SURFACE_LEVELS = 9; // These three are the same as in surface_pages.gd
 const int SURFACE_WINDOW = 16;
 const float SURFACE_NEAR_PAGES = 3.5;
 
+// A tile this bright (linear) leaves the ground's own colour as it is. GREY in surface_bake.gdshader.
+const float SURFACE_GREY = 0.18;
+
 uniform sampler2D surface_colour_atlas : filter_linear, repeat_disable;
 uniform sampler2D surface_relief_atlas : filter_linear, repeat_disable;
 // One layer per level: slot across, slot down, level of the tile, 1 if there is one.

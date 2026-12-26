@@ -7,6 +7,8 @@ extends SceneTree
 ## "--impostor=0..4" picks the distant tree cards (0 flat card, 3 bands, 4 triangles).
 ## "--tree-preset=0..6" and "--tree-draw=0..2" pick the built-in tree and how trees are drawn.
 ## "--tree-mix" mixes tall trees, small trees and shrubs in with it.
+## "--surface" adds the detailed ground of demo/terrain_surfaces.tres; "--surface=1" shows its levels, "--surface=2" stand-in tiles.
+## "--swap=0..2" picks how cells take over (instant, fade, ease).
 ## "--fields" adds farm fields with hedgerows and stone walls.
 ## "--hemisphere-trees" swaps in a few-sided hemisphere with its own material as tree_mesh.
 
@@ -90,6 +92,13 @@ func _run() -> void:
 		if a == "--fields":
 			terrain.fields = NoiseTerrainFields.new()
 			tag += "_fields"
+		if a.begins_with("--surface"):
+			terrain.surface = load("res://demo/terrain_surfaces.tres")
+			terrain.surface.debug_view = int(a.trim_prefix("--surface").trim_prefix("=")) as NoiseTerrainSurface.DebugView
+			tag += "_surface" + a.trim_prefix("--surface").trim_prefix("=")
+		if a.begins_with("--swap="):
+			terrain.swap_style = int(a.trim_prefix("--swap=")) as NoiseTerrain.SwapStyle
+			tag += "_swap" + a.trim_prefix("--swap=")
 		if a == "--no-normals":
 			terrain.impostor_normal_map = false
 			tag += "_flatlit"
@@ -118,6 +127,14 @@ func _run() -> void:
 			await process_frame
 		for i: int in 6:
 			await process_frame
+		var tiles: SurfaceStream = terrain.get_surface_stream()
+		for i: int in (400 if tiles != null else 0):
+			await process_frame
+			if tiles.is_settled() and i > 30:
+				break
+		if tiles != null:
+			print("ground tiles: %d wanted, %d missing, %.2f levels coarser, %d baked, %.2f ms to choose" % [tiles.objPages.intWanted,
+				tiles.objPages.get_missing_count(), tiles.objPages.fltCoarser, tiles.objPages.intBaked, tiles.fltPickMs])
 		var image: Image = root.get_texture().get_image()
 		image.save_png("user://shots/%s%s.png" % [shot[0], tag])
 		print("shot %s: %d cells, loaded in %.1f s, origin %s" % [shot[0], terrain.get_cell_count(), (Time.get_ticks_msec() - t) / 1000.0, terrain.get_origin()])

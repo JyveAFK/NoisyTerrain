@@ -178,6 +178,12 @@ signal stage_started(step: int, total: int, title: String)
 ## Where they are is up to field_cover() in the settings. Set it before the terrain starts.
 @export var fields: NoiseTerrainFields
 
+@export_group("Ground detail")
+## Detailed ground close by: loose rock, gravel, stone slabs and so on, with bumps the sun shows up. Empty = off, and
+## then it costs nothing. What the surfaces are, where they go, how far they reach and what they may cost is set in
+## the resource. Set it before the terrain starts, or call set_surface() to change it while running.
+@export var surface: NoiseTerrainSurface
+
 @export_group("Tree impostors")
 ## Distant trees as octahedral impostors baked from the tree model at start-up: views x views
 ## views over the upper hemisphere, each drawn on a card cut to that view's silhouette (see
@@ -300,6 +306,9 @@ var _tree_fade: Dictionary = {} # Distances shared with the tree shaders; see _s
 var _lod_altitude: float = 0.0
 var _clock: float = 0.0 # Seconds, shared with the tree shaders for fade-ins.
 var _swap: NoiseTerrainSwap = NoiseTerrainSwap.new()
+var _surface_stream: SurfaceStream # The detailed ground's tiles; null without a surface.
+var _surface_change: int = 0 # Counts calls of set_surface(), which may come while the last one is still at work.
+var _own_ground: bool = false # terrain_material was made here, so its shader may be swapped.
 var _closing: bool = false
 ## The start-up stage under way (1 to 3, as in stage_started; 0 before it starts) and its
 ## name, for a loading screen that connects after it was sent.
@@ -342,6 +351,7 @@ func _ready() -> void:
 		await _bake_tree_card(sources[i], _tree_kinds[i])
 		await _bake_tree_impostor(sources[i], _tree_kinds[i])
 	_setup_tree_fades()
+	await _start_surface()
 	if water:
 		_make_water()
 	print("[NoiseTerrain] stage 3/3: streaming cells (smallest cell %.0f m, view %.1f km)" % [
@@ -371,6 +381,8 @@ func _exit_tree() -> void:
 	for task: int in _tasks:
 		WorkerThreadPool.wait_for_task_completion(task)
 	_tasks.clear()
+	if _surface_stream != null:
+		_surface_stream.stop()
 	_running.clear()
 
 
@@ -412,6 +424,8 @@ func is_ready_around(radius: float, ahead_radius: float = 0.0) -> bool:
 	for key: Vector3i in _base:
 		if not _nodes.has(key):
 			return false
+	if _surface_stream != null and not _surface_stream.is_covered():
+		return false
 	if ahead_radius > 0.0:
 		_view_at = _view()
 	for key: Vector3i in _desired:
@@ -525,6 +539,7 @@ func _process(delta: float) -> void:
 	_swap.tick(_clock)
 	if _swap.is_due(_clock):
 		_resolve()
+	_update_surface()
 	if _water_node != null:
 		_water_node.position = Vector3(snappedf(p.x, 64.0), settings.sea_level, snappedf(p.z, 64.0))
 
@@ -544,7 +559,7 @@ func _pace() -> void:
 		_outline_built = not _base.is_empty() and _nodes.has_all(_base.keys())
 	elif not first:
 		_pacer.update(frame_ms, _was_building, _display_fps)
-	_was_building = is_loading()
+	_was_building = is_loading() or (_surface_stream != null and _surface_stream.intBakedNow > 0)
 
 
 ## The most frames per second the frame cap and the screen allow (0 = no limit).
@@ -1878,13 +1893,9 @@ func _make_materials() -> void:
 	bumps.bump_strength = 6.0
 	if terrain_material == null:
 		terrain_material = ShaderMaterial.new()
-		terrain_material.shader = load(_SHADERS + "terrain.gdshader")
-		if swap_style == SwapStyle.FADE:
-			# Dissolving needs `discard`, which slows all ground drawing, so only this style has it.
-			var fading: Shader = Shader.new()
-			fading.code = terrain_material.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define SWAP_FADE").replace('#include "', '#include "' + _SHADERS)
-			terrain_material.shader = fading
-			_swap.masks = true
+		terrain_material.shader = _ground_shader(false)
+		_own_ground = true
+		_swap.masks = swap_style == SwapStyle.FADE
 	terrain_material.set_shader_parameter("detail_noise", grey)
 	terrain_material.set_shader_parameter("detail_normal", bumps)
 	terrain_material.set_shader_parameter("sea_level", settings.sea_level)
@@ -1895,6 +1906,69 @@ func _make_materials() -> void:
 		water_material.set_shader_parameter("wave_normal", bumps)
 	_setup_fields(grey)
 	_push_origin()
+
+
+## The ground's shader, with the parts that are only compiled in when wanted.
+func _ground_shader(detailed: bool) -> Shader:
+	var plain: Shader = load(_SHADERS + "terrain.gdshader")
+	var extra: String = ""
+	if swap_style == SwapStyle.FADE:
+		# Dissolving needs `discard`, which slows all ground drawing, so only this style has it.
+		extra += "\n#define SWAP_FADE"
+	if detailed:
+		extra += "\n#define SURFACE_DETAIL\n#include \"res://addons/noise_terrain/surface/surface_lookup.gdshaderinc\""
+	if extra == "":
+		return plain
+	var made: Shader = Shader.new()
+	made.code = plain.code.replace('#include "', '#include "' + _SHADERS).replace("shader_type spatial;", "shader_type spatial;" + extra)
+	return made
+
+
+## Changes the detailed ground while the terrain is running. Null turns it off. Wait for it if you need to know when
+## the surfaces are made; the tiles then come in over the next moments.
+func set_surface(new_surface: NoiseTerrainSurface) -> void:
+	surface = new_surface
+	_surface_change += 1
+	if start_stage == 3:
+		await _start_surface()
+
+
+## The detailed ground's tiles, for the debug pictures and numbers, or null without a surface.
+func get_surface_stream() -> SurfaceStream:
+	return _surface_stream
+
+
+func _start_surface() -> void:
+	if _surface_stream != null:
+		_surface_stream.stop()
+		_surface_stream = null
+	if surface == null or DisplayServer.get_name() == "headless": # Tiles are drawn on the graphics card.
+		if _own_ground:
+			terrain_material.shader = _ground_shader(false)
+		return
+	print("[NoiseTerrain] surfaces: starting, %d layers, reaching %.0f m" % [surface.layers.size(), surface.reach])
+	var stream: SurfaceStream = SurfaceStream.new()
+	stream.bolThreads = use_threads
+	var change: int = _surface_change
+	await stream.start(surface, settings)
+	if change != _surface_change or _closing:
+		stream.stop() # Changed again meanwhile. Once the terrain runs, set_surface() has started the new one itself.
+		if start_stage < 3 and not _closing:
+			await _start_surface()
+		return
+	stream.add_material(terrain_material)
+	if _own_ground:
+		terrain_material.shader = _ground_shader(true)
+	_surface_stream = stream
+
+
+## Bakes the ground tiles the camera needs. Cells come first: tiles get less while the pacer is easing off.
+func _update_surface() -> void:
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if _surface_stream == null or camera == null:
+		return
+	var most: int = maxi(1, roundi(lerpf(1.0, float(surface.tiles_per_frame), _pacer.effort)))
+	_surface_stream.update(camera, _origin_x, _origin_z, most if use_threads else 1, 1 if is_loading() else SurfaceStream.MOST_TASKS)
 
 
 ## Colours the fields and gets the hedges and walls ready. Cells hold those out to where they have faded out.

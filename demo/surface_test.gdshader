@@ -22,7 +22,7 @@ void fragment() {
 	float level;
 	float share = surface_sample(scene_pos.xz, colour, relief, level);
 	float light = dot(colour.rgb, vec3(0.2126, 0.7152, 0.0722));
-	float lighter = light / 0.16;
+	float lighter = light / SURFACE_GREY;
 	if (OUTPUT_IS_SRGB) { // Compatibility: colours are sRGB there, those of source_color uniforms too.
 		colour.rgb = surface_to_srgb(colour.rgb);
 		lighter = pow(lighter, 1.0 / 2.2);

@@ -21,6 +21,9 @@ const MOST_COARSER: float = 3.0
 const KEEP_SECONDS: float = 1.0
 ## Levels to be on the safe side by, as the ground shader measures its pixels in another way.
 const LEVEL_MARGIN: float = 0.05
+## How much of the spread of a page's slopes counts when deciding whether finer pages are needed. All of it (1) asks for
+## twice the tiles, none misses a few percent of the ones hills need (surface_terrain_test.gd counts them).
+const NEAR_SPREAD: float = 0.03
 const _ENTRY_BYTES: int = 4
 const _LEVEL_BYTES: int = WINDOW * WINDOW * _ENTRY_BYTES
 const _NEVER: float = -1.0e9
@@ -33,6 +36,12 @@ var fltCoarser: float = 0.0
 ## The world position of the scene's (0, 0). Whole metres; change it with move_origin().
 var fltOriginX: float = 0.0
 var fltOriginZ: float = 0.0
+## Hilly ground: the shape of the coarsest pages has to be put in dicShapes as it becomes known. Until then only the
+## coarsest tile is asked for there. Off = flat ground at height 0.
+var bolLand: bool = false
+var dicShapes: Dictionary[Vector3i, SurfaceFields.Shape] = {}
+## Ground that is all below this height (m) gets only the coarsest tiles.
+var fltLowest: float = -1.0e9
 ## What the last pick asked for, and how much of it still has no tile of its own.
 var intWanted: int = 0
 var intBaked: int = 0
@@ -64,6 +73,7 @@ func setup(intSlotsAcross: int, intLevelCount: int = 9) -> void:
 	_intSlotsAcross = intSlotsAcross
 	intLevels = intLevelCount
 	_dicSlots.clear()
+	dicShapes.clear()
 	_intFreeArray.clear()
 	_varMissingArray.clear()
 	var intSlots: int = intSlotsAcross * intSlotsAcross
@@ -92,6 +102,11 @@ func get_used_count() -> int:
 
 func get_missing_count() -> int:
 	return _varMissingArray.size()
+
+
+## The pages still to be baked, most urgent first.
+func get_missing_page(intNumber: int) -> Vector3i:
+	return _varMissingArray[intNumber][1]
 
 
 ## Every page that has a tile, with its slot number.
@@ -131,11 +146,12 @@ func move_origin(fltX: float, fltZ: float) -> void:
 
 ## The level a pixel needs at a place on the ground. The same sum is in surface_lookup.gdshaderinc, where it is
 ## worked out from the pixel's own size instead.
-## fltAcross: distance along the longer axis. fltAway: level distance. fltDeep: distance along the view.
-func _needed_level(fltAcross: float, fltAway: float, fltDeep: float) -> float:
-	var fltUp: float = maxf(absf(_vc3Camera.y), 0.05)
+## fltAcross: distance along the longer axis. fltDistance: from the camera. fltDeep: the same along the view.
+## fltFacing: height of the camera over the plane of the ground there, straight up.
+func _needed_level(fltAcross: float, fltDistance: float, fltDeep: float, fltFacing: float) -> float:
 	var fltSmall: float = maxf(fltDeep, 0.0) * _fltPixel
-	var fltStretched: float = fltSmall * sqrt(fltAway * fltAway + fltUp * fltUp) / fltUp / _fltSamples
+	# Ground seen edge-on, or facing away, is counted as just visible.
+	var fltStretched: float = fltSmall * fltDistance / clampf(fltFacing, maxf(fltDistance * 0.002, 0.05), maxf(fltDistance, 0.05)) / _fltSamples
 	var fltDetail: float = maxf(fltSmall, fltStretched) * float(SurfaceBaker.PAGE_PIXELS) * _fltCoarserScale
 	return log(maxf(maxf(fltDetail, fltAcross / NEAR_PAGES), 0.0001)) / log(2.0)
 
@@ -158,7 +174,7 @@ func pick(vc3Camera: Vector3, vc3Forward: Vector3, plnViewArray: Array[Plane], f
 	var vc2Corner: Vector2i = _vc2CornerArray[intTop]
 	for intZ: int in WINDOW:
 		for intX: int in WINDOW:
-			_visit(intTop, vc2Corner.x + intX, vc2Corner.y + intZ)
+			_visit(intTop, vc2Corner.x + intX, vc2Corner.y + intZ, dicShapes.get(Vector3i(intTop, vc2Corner.x + intX, vc2Corner.y + intZ), null))
 	_varMissingArray.sort() # By the first item: coarse before fine, then near before far.
 	# For the next pick. The gap between the two limits stops it from going up and down for ever.
 	var fltFilled: float = float(intWanted) / float(get_slot_count())
@@ -168,7 +184,7 @@ func pick(vc3Camera: Vector3, vc3Forward: Vector3, plnViewArray: Array[Plane], f
 		fltCoarser = maxf(fltCoarser - 0.05, 0.0)
 
 
-func _visit(intLevel: int, intX: int, intZ: int) -> void:
+func _visit(intLevel: int, intX: int, intZ: int, objShape: SurfaceFields.Shape) -> void:
 	var fltSize: float = float(1 << intLevel)
 	var fltLeft: float = float(intX) * fltSize - fltOriginX - _vc3Camera.x
 	var fltBack: float = float(intZ) * fltSize - fltOriginZ - _vc3Camera.z
@@ -178,20 +194,42 @@ func _visit(intLevel: int, intX: int, intZ: int) -> void:
 	var bolTop: bool = intLevel == intLevels - 1
 	if fltAway > fltReach:
 		return
+	var fltLow: float = 0.0
+	var fltHigh: float = 0.0
+	var fltSlopeX: float = 0.0
+	var fltSlopeZ: float = 0.0
+	var fltSpread: float = 0.0
+	if objShape != null:
+		var intAt: int = objShape.find(intLevel, intX, intZ)
+		fltLow = objShape.fltSquareArray[intAt]
+		fltHigh = objShape.fltSquareArray[intAt + 1]
+		fltSlopeX = objShape.fltSquareArray[intAt + 2]
+		fltSlopeZ = objShape.fltSquareArray[intAt + 3]
+		fltSpread = objShape.fltSquareArray[intAt + 4]
+	elif bolLand: # Not known yet: it may be at any height.
+		fltLow = _vc3Camera.y - fltReach
+		fltHigh = _vc3Camera.y + fltReach
+	var fltMiddle: float = 0.5 * (fltLow + fltHigh) - _vc3Camera.y
+	var fltHalfTall: float = 0.5 * (fltHigh - fltLow)
 	# The coarsest pages are wanted well before they come into view.
-	var bolSeen: bool = _is_in_view(fltLeft + 0.5 * fltSize, fltBack + 0.5 * fltSize, (1.4 if bolTop else 0.65) * fltSize)
+	var bolSeen: bool = _is_in_view(fltLeft + 0.5 * fltSize, fltMiddle, fltBack + 0.5 * fltSize, (1.4 if bolTop else 0.65) * fltSize, fltHalfTall)
 	if not bolSeen and not (bolTop and fltAway < KEEP_ROUND):
 		return
 	# How deep in the view the square is: its middle, give or take.
-	var fltDeep: float = (fltLeft + 0.5 * fltSize) * _vc3Forward.x + (fltBack + 0.5 * fltSize) * _vc3Forward.z - _vc3Camera.y * _vc3Forward.y
-	var fltDeepRange: float = 0.5 * fltSize * (absf(_vc3Forward.x) + absf(_vc3Forward.z))
+	var fltDeep: float = (fltLeft + 0.5 * fltSize) * _vc3Forward.x + (fltBack + 0.5 * fltSize) * _vc3Forward.z + fltMiddle * _vc3Forward.y
+	var fltDeepRange: float = 0.5 * fltSize * (absf(_vc3Forward.x) + absf(_vc3Forward.z)) + fltHalfTall * absf(_vc3Forward.y)
+	var fltFarX: float = maxf(absf(fltLeft), absf(fltLeft + fltSize))
+	var fltFarZ: float = maxf(absf(fltBack), absf(fltBack + fltSize))
+	var fltFarAway: float = sqrt(fltFarX * fltFarX + fltFarZ * fltFarZ)
+	var fltFacing: float = (fltLeft + 0.5 * fltSize) * fltSlopeX + (fltBack + 0.5 * fltSize) * fltSlopeZ - fltMiddle
+	if not bolLand:
+		fltFacing = absf(fltFacing)
 	var bolWanted: bool = bolTop
 	if not bolTop:
-		var fltFarX: float = maxf(absf(fltLeft), absf(fltLeft + fltSize))
-		var fltFarZ: float = maxf(absf(fltBack), absf(fltBack + fltSize))
 		# A pixel is a blend of two levels, so each is wanted one level early.
-		bolWanted = _needed_level(maxf(fltFarX, fltFarZ), sqrt(fltFarX * fltFarX + fltFarZ * fltFarZ),
-				fltDeep + fltDeepRange) >= float(intLevel - 1) - LEVEL_MARGIN
+		var fltFarUp: float = absf(fltMiddle) + fltHalfTall
+		bolWanted = _needed_level(maxf(fltFarX, fltFarZ), sqrt(fltFarAway * fltFarAway + fltFarUp * fltFarUp),
+				fltDeep + fltDeepRange, fltFacing - fltSpread * fltFarAway) >= float(intLevel - 1) - LEVEL_MARGIN
 	if bolWanted:
 		intWanted += 1
 		var vc3Page: Vector3i = Vector3i(intLevel, intX, intZ)
@@ -200,27 +238,36 @@ func _visit(intLevel: int, intX: int, intZ: int) -> void:
 			_fltWantedArray[intSlot] = _fltNow
 		else:
 			_varMissingArray.append([float(intLevels - intLevel) * 100000.0 + fltAway, vc3Page])
-	if bolSeen and intLevel > 0 and _needed_level(maxf(fltNearX, fltNearZ), fltAway, fltDeep - fltDeepRange) < float(intLevel) + LEVEL_MARGIN:
+	if not bolSeen or intLevel == 0 or fltHigh < fltLowest or (bolLand and objShape == null):
+		return
+	var fltNearUp: float = maxf(absf(fltMiddle) - fltHalfTall, 0.0)
+	if _needed_level(maxf(fltNearX, fltNearZ), sqrt(fltAway * fltAway + fltNearUp * fltNearUp), fltDeep - fltDeepRange,
+			fltFacing + NEAR_SPREAD * fltSpread * fltFarAway) < float(intLevel) + LEVEL_MARGIN:
 		for intChild: int in 4:
-			_visit(intLevel - 1, intX * 2 + (intChild & 1), intZ * 2 + (intChild >> 1))
+			_visit(intLevel - 1, intX * 2 + (intChild & 1), intZ * 2 + (intChild >> 1), objShape)
 
 
-## Whether any of a flat square may be in view. Its middle is given from the camera.
-func _is_in_view(fltX: float, fltZ: float, fltHalf: float) -> bool:
-	var vc3Middle: Vector3 = Vector3(_vc3Camera.x + fltX, 0.0, _vc3Camera.z + fltZ)
+## Whether any of a square box may be in view. Its middle is given from the camera.
+func _is_in_view(fltX: float, fltY: float, fltZ: float, fltHalf: float, fltHalfTall: float) -> bool:
+	var vc3Middle: Vector3 = _vc3Camera + Vector3(fltX, fltY, fltZ)
 	for plnSide: Plane in _plnViewArray:
-		if plnSide.distance_to(vc3Middle) > fltHalf * (absf(plnSide.normal.x) + absf(plnSide.normal.z)):
+		if plnSide.distance_to(vc3Middle) > fltHalf * (absf(plnSide.normal.x) + absf(plnSide.normal.z)) + fltHalfTall * absf(plnSide.normal.y):
 			return false
 	return true
 
 
 ## Gives slots to the next pages that need baking: [slot, page] each, at most intCount. They count as baked
-## from here on, so draw them before the next frame is shown.
-func take_pages(intCount: int) -> Array[Array]:
+## from here on, so draw them before the next frame is shown. bolOnlyReady: skip pages that are not in dicReady.
+func take_pages(intCount: int, bolOnlyReady: bool = false, dicReady: Dictionary = {}) -> Array[Array]:
 	var varTakenArray: Array[Array] = []
+	var varLaterArray: Array[Array] = []
 	var intDone: int = 0
 	while varTakenArray.size() < intCount and intDone < _varMissingArray.size():
 		var vc3Page: Vector3i = _varMissingArray[intDone][1]
+		if bolOnlyReady and not dicReady.has(vc3Page):
+			varLaterArray.append(_varMissingArray[intDone])
+			intDone += 1
+			continue
 		var intSlot: int = _find_slot(_is_in_window(vc3Page) and get_drawn_level(vc3Page) < 0)
 		if intSlot < 0:
 			break
@@ -231,7 +278,8 @@ func take_pages(intCount: int) -> Array[Array]:
 		_refresh(vc3Page)
 		varTakenArray.append([intSlot, vc3Page])
 	if intDone > 0:
-		_varMissingArray = _varMissingArray.slice(intDone)
+		varLaterArray.append_array(_varMissingArray.slice(intDone))
+		_varMissingArray = varLaterArray
 	intBaked += varTakenArray.size()
 	return varTakenArray
 
@@ -275,6 +323,10 @@ func _move_windows() -> void:
 		if _bolStarted and vc2Corner == vc2Old:
 			continue
 		_vc2CornerArray[intLevel] = vc2Corner
+		if intLevel == intLevels - 1:
+			for vc3Page: Vector3i in dicShapes.keys():
+				if not _is_in_window(vc3Page):
+					dicShapes.erase(vc3Page)
 		var rctOld: Rect2i = Rect2i(vc2Old, Vector2i(WINDOW, WINDOW) if _bolStarted else Vector2i.ZERO)
 		for intZ: int in range(vc2Corner.y, vc2Corner.y + WINDOW):
 			for intX: int in range(vc2Corner.x, vc2Corner.x + WINDOW):

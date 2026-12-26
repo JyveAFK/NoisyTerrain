@@ -97,6 +97,7 @@ func _init() -> void:
 	layer.add_child(label)
 	label.terrain = terrain
 	label.camera = camera
+	label.detail = load("res://demo/terrain_surfaces.tres") # Off until T is pressed.
 
 	for node: Node in [terrain, sun, world, sky, camera, layer, label]:
 		node.owner = root
