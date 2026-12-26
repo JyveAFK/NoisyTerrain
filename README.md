@@ -127,6 +127,10 @@ them at once instead of rebuilding. Settings on `NoiseTerrain` (Streaming group)
   memory). Past it, the furthest are dropped first. Most cells are 0.1-0.2 MB, forested 256 m
   cells up to about 0.5 MB. With the default keep distance the cache settles around
   300 cells / 30 MB on its own, so the limit is a safety net.
+- `kept_cells` (from code, off by default): keeps finished cells when the terrain itself goes away, so loading the same
+  land again is quick. Make a `NoiseTerrainKeptCells`, hold on to it (in a static variable, say) and give it to each new
+  `NoiseTerrain` before it starts. Use a new one when the settings, trees, fields or detail change: that is not checked.
+  The first cells built are the ones kept, up to its `max_mb` (100). In memory only.
 - `merge_margin` (default 1.15): a cell merges back into its parent only 15% further out
   than it split, so hovering near a boundary does not flicker. Only merging moves (a coarse
   cell is never shown closer than its split distance, which the tree fades rely on).
@@ -380,6 +384,7 @@ To try it on desktop: `godot --rendering-method gl_compatibility --path .`
 - `tools/field_test.gd` checks fields, hedges and walls.
 - `tools/bake_cache_test.gd` checks the baked trees kept on disk (needs a display).
 - `tools/tree_coverage.gd` measures tree coverage by distance, to compare density settings.
+- `tools/kept_cells_test.gd` checks `kept_cells`: the same land from memory, whole and with its own materials (one check needs a display).
 - `tools/cache_test.gd`: round trip reuse, keep distance and memory limit (`-- --cache-mb=10`),
   hover flicker at a split boundary, floating origin with kept cells.
 - `tools/standin_test.gd`: coarse cells shown although finer ones are built, view cover (no

@@ -221,6 +221,12 @@ signal stage_started(step: int, total: int, title: String)
 @export var terrain_material: ShaderMaterial
 @export var water_material: ShaderMaterial
 
+## Set this before the terrain starts, to load the same land quickly later on: finished cells are put here as they
+## are built, and taken from here instead of being built again. Hold on to it yourself and give it to the next
+## NoiseTerrain (after a change of scene, say). Only for the very same land: start a new one when the settings,
+## the trees, the fields or the detail change. Another place of the sun is fine. Null = off.
+var kept_cells: NoiseTerrainKeptCells
+
 enum Profile { AUTO, FULL, LIGHT }
 enum ImpostorLayout { OFF, FULL_QUAD, TIGHT_QUAD, BANDS, TRIANGLES }
 enum TreePreset { CONIFER, PALM, BROADLEAF, TALL_PINE, TALL_BROADLEAF, SMALL_TREE, SHRUB }
@@ -289,6 +295,7 @@ var _indices: PackedInt32Array = PackedInt32Array()
 var _cuts: int = 0 # Times a cell can be cut in two both ways, to draw only some of its pieces.
 var _pieces: Array[PackedByteArray] = [] # The triangles of each piece, as the mesh stores them.
 var _all_pieces: PackedByteArray = PackedByteArray() # A one for each.
+var _all_indices: PackedByteArray = PackedByteArray() # All of _pieces in a row.
 var _origin_x: float = 0.0
 var _origin_z: float = 0.0
 var _last_select: Vector3 = Vector3(INF, INF, INF)
@@ -646,6 +653,7 @@ func _select(wx: float, wy: float, wz: float) -> void:
 		if not _desired.has(key) and not _nodes.has(key) and not _running.has(key):
 			_queue.append(key)
 	_sort_queue()
+	_take_kept()
 	var waiting: int = _queue.size() + _running.size()
 	if waiting > 0:
 		if _batch_done >= _batch_total:
@@ -717,6 +725,35 @@ func _reuse_cached() -> void:
 			if cell.get_child_count() > 0:
 				cell.set_meta("fresh_rank", _fresh_rank(key))
 			_nodes[key] = cell
+
+
+## Cells waiting to be built that are in kept_cells already go straight to the finished ones.
+func _take_kept() -> void:
+	if kept_cells == null:
+		return
+	var left: Array[Vector3i] = []
+	var found: Array[Dictionary] = []
+	for i: int in range(_queue.size() - 1, -1, -1): # Most urgent first.
+		var key: Vector3i = _queue[i]
+		var r: Dictionary = kept_cells.get_cell(key)
+		if r.is_empty():
+			left.append(key)
+			continue
+		# The materials may be those of an earlier terrain, and pieces of the cell may have been left out.
+		r.mesh.surface_set_material(0, terrain_material)
+		if not _swap.masks:
+			RenderingServer.mesh_surface_update_index_region(r.mesh.get_rid(), 0, 0, _all_indices)
+		if r.edge_mesh != null:
+			r.edge_mesh.surface_set_material(0, _field_material)
+		_running[key] = true
+		found.append(r)
+	if found.is_empty():
+		return
+	left.reverse()
+	_queue = left
+	_mutex.lock()
+	_results.append_array(found)
+	_mutex.unlock()
 
 
 ## Hides a cell that is no longer wanted and keeps it for reuse.
@@ -1150,7 +1187,11 @@ func _collect(show_now: bool) -> void:
 		var key: Vector3i = r.key
 		_running.erase(key)
 		_batch_done += 1
-		_build_count += 1
+		if kept_cells == null:
+			_build_count += 1
+		elif not is_same(kept_cells.get_cell(key), r): # Not one that came from there.
+			_build_count += 1
+			kept_cells.keep(r, _cell_bytes(r))
 		if _nodes.has(key):
 			_renew_cell(_nodes[key], r)
 			continue
@@ -1202,20 +1243,25 @@ func _add_cell(r: Dictionary) -> void:
 			cell.add_child(_tree_instance(buffer, box, kind.card, kind.card_material, false))
 			if _cell_has_models(r.size):
 				cell.add_child(_tree_instance(buffer, box, kind.model, null, tree_shadows and kind.shadows)) # Materials are on the mesh.
-	var edge_bytes: int = 0
 	if r.edge_mesh != null:
 		var edges: MeshInstance3D = MeshInstance3D.new()
 		edges.mesh = r.edge_mesh
 		edges.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if fields.shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cell.add_child(edges)
-		edge_bytes = r.edge_mesh.surface_get_array_len(0) * 28 + r.edge_mesh.surface_get_array_index_len(0) * 2
-	# Estimated GPU memory: vertex (position, normal, colour, edge stitching), 16-bit indices, tree instances
-	# (cards everywhere, models as well in close cells).
-	var trees_bytes: int = r.tree_count * 64 * (2 if _cell_has_models(r.size) else 1)
-	var vertex_bytes: int = (68 if swap_style == SwapStyle.EASE else 52) + (8 if r.cast_sun != Vector3.ZERO else 0)
-	cell.set_meta("bytes", r.vertex_count * vertex_bytes + _indices.size() * 2 + trees_bytes + edge_bytes)
+	cell.set_meta("bytes", _cell_bytes(r))
 	add_child(cell)
 	_nodes[r.key] = cell
+
+
+## Estimated GPU memory of a finished cell: vertex (position, normal, colour, edge stitching), 16-bit indices, tree
+## instances (cards everywhere, models as well in close cells), hedges and walls.
+func _cell_bytes(r: Dictionary) -> int:
+	var edge_bytes: int = 0
+	if r.edge_mesh != null:
+		edge_bytes = r.edge_mesh.surface_get_array_len(0) * 28 + r.edge_mesh.surface_get_array_index_len(0) * 2
+	var trees_bytes: int = r.tree_count * 64 * (2 if _cell_has_models(r.size) else 1)
+	var vertex_bytes: int = (68 if swap_style == SwapStyle.EASE else 52) + (8 if r.cast_sun != Vector3.ZERO else 0)
+	return r.vertex_count * vertex_bytes + _indices.size() * 2 + trees_bytes + edge_bytes
 
 
 # ---------------------------------------------------------------- long shadows of trees
@@ -1888,6 +1934,7 @@ func _make_pieces() -> void:
 		for i: int in piece.size():
 			bytes.encode_u16(i * 2, piece[i])
 		_pieces.append(bytes)
+		_all_indices.append_array(bytes)
 	_all_pieces.resize(_pieces.size())
 	_all_pieces.fill(1)
 
