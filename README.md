@@ -355,6 +355,8 @@ Forward+: the options below only act on web builds, or when you pick them.
 - The water shader picks the right depth maths for the renderer by itself.
 - The demo camera pulls its near and far planes in on Compatibility, whose depth buffer is
   less precise. Do the same on your own camera (near about 3 m, far about 40 km or less).
+  Low over the ground, 3 m cuts off the ground in front of the camera: `demo/fly_camera.gd` brings the
+  near plane in to about a third of the height above the ground.
 - Compatibility lights the scene brighter and more saturated than Forward+. Lower the sun
   energy or the environment exposure for that renderer if you want them closer.
 - The console prints which renderer, profile and build mode are in use at start-up.

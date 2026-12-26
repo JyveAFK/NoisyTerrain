@@ -558,7 +558,11 @@ Checked with software rendering: `surface_bake_test.gd` on Forward+, OpenGL and 
 worker threads; `stream_test.gd --light`, `seam`, `field`, `tree_mix`, `tree_wait`, `tree_ground`, `view_priority`, and the other two surface tests.
 Also in a real browser: one web build without threads (with the owner's yes), run in Chromium with software WebGL. The slopes and colours of
 the surfaces match the desktop, and the demo looks right with the detail on and off. Without threads one tile is made per frame, so a new
-view takes about 3 s at 60 fps. Low over the ground, the demo camera cuts off the nearest 3 m in Compatibility (its near plane), detail or not.
+view takes about 3 s at 60 fps. Low over the ground, the demo camera cut off the nearest 3 m in Compatibility (its near plane), detail or not.
+
+Fixed since: in Compatibility the near plane is now 0.35 of the height above the ground, at most 3 m (`demo/fly_camera.gd`). Over
+4000 random views 3 m up, the ground was cut in 74% before and 1% now (steep cliffs). Two low views of distant hills came out the same
+before and after. Not checked: flicker while moving, distant water seen from 3 m up, and a browser (OpenGL on the desktop was used).
 Not checked: LIGHT on a real GPU, the web speed, phones, Firefox and Safari.
 
 ## Fake shadows of far trees
