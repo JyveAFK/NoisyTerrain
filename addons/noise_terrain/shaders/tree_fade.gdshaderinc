@@ -24,16 +24,13 @@ float tree_metric(vec3 world_base) {
 }
 
 // Share of trees kept at this distance. It follows the cells: inside density_distance all
-// trees; each doubling of distance keeps a quarter as many. The drop is ramped over the
-// second part of each doubling, and finishes before the coarser cell that holds only that
-// quarter can swap in, so the trees it lacks are already gone.
+// trees; each doubling of distance keeps a quarter as many. Evenly, so that there are as many trees
+// to a piece of the screen all the way out, without rings where they thin faster. A quarter is
+// reached before the coarser cell that holds only that quarter can swap in, so the trees it lacks
+// are already gone.
 float tree_keep(float m) {
-	float u = log2(max(m, 1.0) / density_distance);
-	if (u <= 0.0) {
-		return 1.0;
-	}
-	float k = floor(u);
-	return exp2(-2.0 * (k + smoothstep(0.35, 1.0, u - k)));
+	float near = density_distance / max(m, 1.0);
+	return min(near * near, 1.0);
 }
 
 // 1 = fully shown, 0 = gone. Each tree fades while the kept share drops from 4x its rank
@@ -94,8 +91,17 @@ float tree_dither(vec2 pixel) {
 	return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
 }
 
+// What is left of the shade or shadow of a cell's trees at this distance, so that it goes when they do.
+// all is that of every tree the cell holds, left that of the quarter which the next coarser level holds
+// too, and level how many levels coarser than the finest its trees are.
+float tree_shade_left(float all, float left, float level, float m) {
+	float kept = tree_keep(m) * exp2(2.0 * level); // Of the trees in this cell.
+	float near_far = 1.0 - smoothstep(far_fade_start, far_fade_end, m);
+	return mix(left * min(kept * 4.0, 1.0), all, clamp((kept - 0.25) / 0.75, 0.0, 1.0)) * near_far;
+}
+
 // Shade on the ground round each tree, standing in for real shadows further out. For the ground's
-// shader: shade is UV.y from the cell's mesh, depth is metres in front of the camera (-VERTEX.z in
+// shader: shade is UV.y from the cell's mesh (see tree_shade_left()), depth is metres in front of the camera (-VERTEX.z in
 // fragment()). Returns what to multiply the ground's colour by.
 uniform vec3 tree_shade_color : source_color = vec3(0.27, 0.23, 0.16); // At full strength.
 uniform float tree_shade_strength = 0.0;

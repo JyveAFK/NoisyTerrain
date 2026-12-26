@@ -594,3 +594,14 @@ It looks stronger in Compatibility, where the demo's colours are harsher anyway.
 
 Checked: `tree_pop_test` (0 pops, as before), the other tree tests, `field_test`, `bake_cache_test`, and renders in Forward+ and Compatibility
 with software drawing. Not checked: a real GPU, or how it looks in motion.
+
+### The same line from high up, and shadows without trees (26 Dec 2026)
+
+- **Shadows without trees.** The shade and long shadows on the ground are built into a cell for all its trees, but trees thin out by distance to a
+  quarter before the next coarser cell takes over. So a band of ground kept the shadows of trees that had gone. A cell now also stores the shadows
+  of only the quarter that stays (UV2.y: level, shade and shadow packed as whole numbers), and `tree_shade_left()` goes from one to the other as the
+  trees thin. A ground shader of your own that reads UV.y and UV2.x still works, but needs `tree_shade_left()` to lose the band.
+- **Rings.** `tree_keep()` held still for a third of each doubling of distance and then dropped fast. It now falls evenly, as 1 / distance squared
+  (mirrored in `tree_weights()`). Trees still are all gone by the same distances, but start to go at `density_distance` instead of 1.27 x that.
+- Every cell with shade now has UV2 (8 bytes a point). Building cells took the same time (`tree_subset_test`).
+- `swap_test` fails, and did before this change too (run headless on 4 slow cores). Not looked into.
