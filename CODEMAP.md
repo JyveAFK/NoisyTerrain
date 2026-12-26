@@ -25,6 +25,7 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 | `noise_terrain.gd` | The terrain node, and by far the biggest file. In order: settings, start-up stages, public queries, per frame and floating origin, cell choice, cache and build order, `_resolve()` (what is shown), cell and tree building, materials, tree baking. | Settings, swapping, all shaders except the sky's, impostor baker |
 | `noise_terrain_swap.gd` | How new cells take over from old (`swap_style`): easing shapes, fading, and holding a merge back until it has eased. | Used by the terrain; `terrain.gdshader` and `cell_ease.gdshaderinc` |
 | `noise_terrain_pacer.gd` | Holds `target_fps`: times each frame and decides how many builders may run and how often finished cells are added. | Used by the terrain |
+| `noise_terrain_kept_cells.gd` | Finished cells held outside the scene, so the same land loads quickly the next time (`kept_cells`). | Used by the terrain; the game holds it |
 | `noise_terrain_settings.gd` | Terrain recipe: noises, curves, lakes, climate, overrides, and the `tree_moisture()` / `ground_extra()` hooks. | Cell overrides; used by the terrain |
 | `noise_terrain_cell_override.gd` | Data for one cell replaced by, or added to from, a height map. | Listed in the settings |
 | `noise_terrain_fields.gd` | Farm fields: layout, border and colour settings, and building the hedges and walls (`build_edges()`). | Terrain (`fields`), `field_cover()` in the settings; mirrors `fields.gdshaderinc` |
@@ -96,6 +97,7 @@ Used by `NoiseTerrain` when its `surface` is set (`_start_surface()`, `_update_s
 | `stream_test.gd` | Holes, double draws, floating origin |
 | `frame_rate_test.gd` | `target_fps`: the pacer's rules, and late frames with it off and on |
 | `cache_test.gd` | Cells kept and reused, memory limit |
+| `kept_cells_test.gd` | The same land loaded again from `kept_cells`: nothing built, same ground, no pieces missing, shadows of another sun |
 | `standin_test.gd` | Coarse cells shown while finer ones build |
 | `view_priority_test.gd` | Cells ahead are built first |
 | `tree_wait_test.gd` | Trees near you show early while new land is built, with none missing or drawn twice meanwhile |
@@ -112,7 +114,7 @@ Used by `NoiseTerrain` when its `surface` is set (`_start_surface()`, `_update_s
 | `surface_bake_test.gd` | Ground surfaces: values baked unchanged, tiles meeting, recipes repeating, bumps the right way up (needs a display) |
 | `impostor_bench.gd`, `impostor_lab_shots.gd`, `surface_shots.gd`, `screenshot.gd` | Shading cost, lab shots, surface shots, demo shots (need a display) |
 
-Only `bake_cache_test.gd`, `surface_bake_test.gd`, `surface_pages_test.gd`, `surface_terrain_test.gd`, `field_test.gd`, `tree_mix_test.gd`, `tree_wait_test.gd`, `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
+Only `kept_cells_test.gd`, `bake_cache_test.gd`, `surface_bake_test.gd`, `surface_pages_test.gd`, `surface_terrain_test.gd`, `field_test.gd`, `tree_mix_test.gd`, `tree_wait_test.gd`, `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
 
 ## Using it in another project
 
