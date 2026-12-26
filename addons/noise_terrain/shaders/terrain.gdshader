@@ -89,6 +89,14 @@ vec4 shape_look(vec4 stored, float levels, vec4 own) {
 void vertex() {
 	under_trees = UV.y;
 	tree_shadow = UV2.x;
+	if (UV.y > 0.0 || UV2.x > 0.0) { // UV2.y holds three whole numbers: level, shade left, shadow left.
+		float m = tree_metric((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
+		float level = floor(UV2.y / 65536.0);
+		float shade_left = floor(mod(UV2.y, 65536.0) / 256.0) / 255.0;
+		float shadow_left = mod(UV2.y, 256.0) / 255.0;
+		under_trees = tree_shade_left(UV.y, shade_left, level, m);
+		tree_shadow = tree_shade_left(UV2.x, shadow_left, level, m);
+	}
 #ifdef SWAP_FADE
 	in_cell = VERTEX.xz;
 #endif

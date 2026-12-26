@@ -466,11 +466,7 @@ func get_lod_altitude() -> float:
 ## (without the screen-space dissolve). metric = distance from the detail centre, including
 ## the altitude term; rank = the tree's rank (INSTANCE_CUSTOM.x).
 func tree_weights(metric: float, rank: float) -> Vector2:
-	var keep: float = 1.0
-	var u: float = log(maxf(metric, 1.0) / _tree_fade.density) / log(2.0)
-	if u > 0.0:
-		var k: float = floorf(u)
-		keep = pow(2.0, -2.0 * (k + smoothstep(0.35, 1.0, u - k)))
+	var keep: float = minf(pow(_tree_fade.density / maxf(metric, 1.0), 2.0), 1.0)
 	var finest: bool = rank > 0.25 # As tree_thin() in the shader.
 	var r: float = lerpf(0.25, 0.6, (rank - 0.25) / 0.75) if finest else rank
 	var thin: float = (1.0 - smoothstep(0.6 if finest else 0.25, 1.0, r / keep)) * (1.0 - smoothstep(_tree_fade.far_start, _tree_fade.far_end, metric))
@@ -1491,8 +1487,12 @@ func _build(key: Vector3i) -> void:
 	var cast: PackedVector2Array = PackedVector2Array()
 	var cast_way: Vector2 = Vector2.ZERO # Away from the sun.
 	var cast_drop: float = 0.0 # How far sunlight comes down in a metre along the ground.
-	if cast_sun != Vector3.ZERO: # (In every cell, so that all of them have the same kind of mesh.)
+	if cast_sun != Vector3.ZERO or (trees and tree_shade_strength > 0.0): # (In every cell, so that all of them have the same kind of mesh.)
 		cast.resize(main + 4 * vw)
+	# The same shadow (x) and shade (y), but only of the trees that the next coarser level has too: what is
+	# left once this cell's other trees have thinned out. See tree_shade_left() in the shader.
+	var left: PackedVector2Array = PackedVector2Array()
+	left.resize(cast.size())
 	if casts:
 		var flat: float = maxf(Vector2(cast_sun.x, cast_sun.z).length(), 0.001)
 		cast_way = -Vector2(cast_sun.x, cast_sun.z) / flat
@@ -1567,11 +1567,16 @@ func _build(key: Vector3i) -> void:
 				var cover: float = forest_cover(s, moist, ht, 15.0 / sqrt(slope_x * slope_x + slope_z * slope_z + 225.0))
 				if cover <= 0.02 or roll > pow(cover, 0.6):
 					continue
+				var stays: bool = int(_hash(gx >> 1, gz >> 1, 1000 + tree_level - 1) * 4.0) == ((gx & 1) | ((gz & 1) << 1))
 				if throws:
 					var rise: float = (slope_x * cast_way.x + slope_z * cast_way.y) / 15.0
 					_cast_shadow(cast, Vector2(wx - ox, wz - oz), _tree_kinds[which].crown * scale, cast_way, maxf(cast_drop + rise, 1.0 / tree_cast_longest), least, n, step)
+					if stays:
+						_cast_shadow(left, Vector2(wx - ox, wz - oz), _tree_kinds[which].crown * scale, cast_way, maxf(cast_drop + rise, 1.0 / tree_cast_longest), least, n, step)
 				if shaded:
 					_shade_ground(edge_id, wx - ox, wz - oz, _tree_kinds[which].shade_reach * scale, least, n, step)
+					if stays:
+						_shade_ground(left, wx - ox, wz - oz, _tree_kinds[which].shade_reach * scale, least, n, step)
 				if ti < 0 or tj < 0 or ti >= t or tj >= t:
 					continue
 				# Rank: the coarsest level that still holds this tree sets its range, so the
@@ -1633,11 +1638,12 @@ func _build(key: Vector3i) -> void:
 				tree_count += 1
 		tree_buffer.resize(tree_count * _tree_stride)
 		if shaded or casts:
+			for v: int in main: # Three whole numbers in one float.
+				cast[v].y = float((max_lod - tree_level) * 65536 + roundi(left[v].y * 255.0) * 256 + roundi(left[v].x * 255.0))
 			for k: int in vw: # The skirts take the shade of the edge above them.
 				for e: int in 4:
 					edge_id[main + e * vw + k].y = edge_id[_edge_vertex(e, k, n)].y
-					if casts:
-						cast[main + e * vw + k] = cast[_edge_vertex(e, k, n)]
+					cast[main + e * vw + k] = cast[_edge_vertex(e, k, n)]
 
 	var edge_mesh: ArrayMesh = null
 	if own_fields != null and key.x >= _field_lod:
