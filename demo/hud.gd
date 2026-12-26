@@ -1,6 +1,7 @@
 extends Label
 ## On-screen read-out: frame rate, position, cells on screen and streaming progress. F3 hides it.
-## T turns the detailed ground on and off, to compare. M does the same with mesas, which starts the scene again.
+## T turns the detailed ground on and off, to compare. M does the same with mesas and
+## C with canyons, which starts the scene again.
 
 @export var terrain: NoiseTerrain
 @export var camera: Camera3D
@@ -10,10 +11,10 @@ extends Label
 
 # Kept while the scene starts again.
 static var _restarted: bool = false
-static var _been_there: bool = false
 static var _mesas: float = 0.0
-# At first, a view of mesas: where M takes you when it turns them on for the first time.
-static var _view: Transform3D = Transform3D(Basis.from_euler(Vector3(deg_to_rad(-20.0), deg_to_rad(215.0), 0.0)), Vector3(9800.0, 900.0, 9600.0))
+static var _canyons: float = 0.0
+static var _view: Transform3D = Transform3D.IDENTITY
+static var _shown: Dictionary = {} # The keys that have taken you to see their land once.
 static var _detailed: bool = false
 
 var _done: int = 0
@@ -28,16 +29,30 @@ func _enter_tree() -> void:
 		return
 	_restarted = false
 	terrain.settings.mesa_strength = _mesas
+	terrain.settings.canyon_strength = _canyons
 	if _detailed:
 		terrain.surface = detail
 	camera.global_transform = _view
 
 
-func _restart_with_mesas() -> void:
-	if _been_there or terrain.settings.mesa_strength > 0.0:
-		_view = Transform3D(camera.global_basis, terrain.to_world(camera.global_position))
-	_been_there = true
-	_mesas = 0.0 if terrain.settings.mesa_strength > 0.0 else 1.0
+## Turns mesas (M) or canyons (C) on or off. The first time on, it takes you to where some are.
+func _switch_land(key: Key) -> void:
+	_mesas = terrain.settings.mesa_strength
+	_canyons = terrain.settings.canyon_strength
+	_view = Transform3D(camera.global_basis, terrain.to_world(camera.global_position))
+	var turned_on: bool = false
+	if key == KEY_M:
+		turned_on = _mesas == 0.0
+		_mesas = 1.0 if turned_on else 0.0
+	else:
+		turned_on = _canyons == 0.0
+		_canyons = 1.0 if turned_on else 0.0
+	if turned_on and not _shown.has(key):
+		_shown[key] = true
+		if key == KEY_M:
+			_view = Transform3D(Basis.from_euler(Vector3(deg_to_rad(-20.0), deg_to_rad(215.0), 0.0)), Vector3(9800.0, 900.0, 9600.0))
+		else:
+			_view = Transform3D(Basis.from_euler(Vector3(deg_to_rad(-22.0), deg_to_rad(166.0), 0.0)), Vector3(-17000.0, 700.0, 1000.0))
 	_detailed = terrain.surface != null
 	_restarted = true
 	get_tree().reload_current_scene()
@@ -61,8 +76,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_pictures.visible = visible
 	elif key.keycode == KEY_T and terrain != null and terrain.start_stage == 3:
 		terrain.set_surface(detail if terrain.surface == null else null)
-	elif key.keycode == KEY_M and terrain != null and terrain.start_stage == 3:
-		_restart_with_mesas()
+	elif key.keycode in [KEY_M, KEY_C] and terrain != null and terrain.start_stage == 3:
+		_switch_land(key.keycode)
 
 
 ## Shows the debug pictures of the detailed ground, or takes them away once it is off.
@@ -100,7 +115,7 @@ func _process(_delta: float) -> void:
 	var state: String = "ready"
 	if terrain.is_loading():
 		state = "building cells %d / %d (%d%%)" % [_done, _total, floori(100.0 * _done / maxi(_total, 1))]
-	text = "%d fps   drawing %.2f ms on the graphics card   %s\nposition %.0f, %.0f   height %.0f m   speed %.0f m/s\ncells on screen %d   waiting %d   kept %d (%.0f MB)   built %d\nbuilding %d of %d at once (target %s)   late frames %d\n%s\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   T: detailed ground   M: mesas   F3: hide or show this" % [
+	text = "%d fps   drawing %.2f ms on the graphics card   %s\nposition %.0f, %.0f   height %.0f m   speed %.0f m/s\ncells on screen %d   waiting %d   kept %d (%.0f MB)   built %d\nbuilding %d of %d at once (target %s)   late frames %d\n%s\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   T: detailed ground   M: mesas   C: canyons   F3: hide or show this" % [
 		Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), state, w.x, w.z, w.y, camera.speed,
 		terrain.get_cell_count(), terrain.get_pending_count(), terrain.get_cached_count(), terrain.get_cache_mb(), terrain.get_build_count(),
 		terrain.get_builder_count(), terrain.get_max_builders(),

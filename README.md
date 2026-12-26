@@ -26,7 +26,8 @@ Made for Godot 4.8 (Forward+). Everything is GDScript and shaders.
    Edit that curve to make lakes rarer, commoner, or steeper-sided.
 4. **Moisture noise** picks desert, grass or forest. Height picks the tree line and snow line.
 5. **Mesas** (off by default) raise flat-topped hills with stepped cliffs, see below.
-6. **Cell overrides** replace (or add to) chosen cells, blended at the edges so there is no seam.
+6. **Canyons** (off by default) wind through dry land, see below.
+7. **Cell overrides** replace (or add to) chosen cells, blended at the edges so there is no seam.
 
 Every height comes only from world position and the seed, so the same seed always gives the same world.
 
@@ -39,8 +40,18 @@ exactly as without them. In the demo, M turns them on and off.
 - `mesa_step` (85 m): from one flat step to the next, on average. The layers are not all equally thick.
 - They keep away from lakes, the sea, wet land and high mountains, and have no dunes on them.
 - Cells also split their squares along the better diagonal then, so that far cliffs don't look like a saw. Cells take
-  about 3 ms longer to build (10 ms instead of 7 without trees, on a slow machine). Land of your own with long cliffs can ask for this with `has_cliffs()`.
-- With `swap_style` EASE, ground near cliffs can still make a small jump (up to about 0.3 m) at the end of an ease.
+  about 3 ms longer to build, the same for canyons (10 ms instead of 7 without trees, on a slow machine). Land of your own with long cliffs can ask for this with `has_cliffs()`.
+- With `swap_style` EASE, ground near cliffs can still make a small jump (up to about 0.4 m) at the end of an ease.
+
+### Canyons
+
+Set `canyon_strength` above 0 (1 = full depth) for winding canyons in dry land, with or without mesas. In the demo, C turns
+them on and off. Their walls have the same rock layers as the mesas (`mesa_step`), and their floors are dry.
+
+- `canyon_scale` (5000 m): how wide the bends are, and with them how far apart the canyons.
+- `canyon_width` (110 m): across the floor. The walls add to it, so deep canyons are wider at the top.
+- `canyon_depth` (180 m): how far the floor lies below the general level of the land, but never below the water. So they are shallow
+  on low plains, and much deeper where they cut through mesas and hills.
 
 Hooks for a subclass of `NoiseTerrainSettings` (a game's own world shape), besides
 `_noise_height()` and `moisture()`:

@@ -624,3 +624,19 @@ Asked for by the owner as the first new landform, with dry canyons to be cut thr
 Checked with software rendering: `mesa_test.gd`; `seam`, `swap` (all styles) and `kept_cells` with and without mesas; `field`; `stream` over mesas; the pictures.
 Heights at 250,000 places are the same as before with mesas off. Not checked: a real GPU, LIGHT and the web with mesas.
 Known: detailed ground is laid from above, so it fades out on the cliffs themselves, which show the plain rock colour.
+
+## Canyons (26 Dec 2026)
+
+The second landform the owner asked for, cut through the mesas. Off by default (`canyon_strength` 0); works without mesas too.
+
+- **Path:** the line where a large noise is 0. The distance to it is the noise divided by how fast it changes, which keeps the floor about equally
+  wide everywhere. That costs four more lookups, only near a canyon. Little small detail in this noise (`fractal_gain` 0.4): more gave closed
+  loops, which became round pits.
+- **Walls** rise from the floor at a set slope and go through `_step_height()`, so their layers line up with the mesas'. The lower of wall and land
+  counts, so a canyon is as wide as its depth needs.
+- **Floor:** `canyon_depth` below the base height (without hills and mesas), at least 7 m above the water. Lakes and the sea are left alone.
+- **Ends:** at the edge of dry land, and in high mountains, the floor climbs until it meets the ground.
+- **For FloatingIslands:** `_cut_canyon()` stands alone like the mesas; it needs a base level and a rule for where there is room.
+
+Checked with software rendering: `canyon_test.gd`; `seam` and `swap` (INSTANT, FADE and EASE) with canyons, some with mesas as well; `mesa_test.gd`; the pictures. Heights at 250,000
+places are the same as before with both off. Not checked: a real GPU, LIGHT and the web with canyons.

@@ -12,6 +12,7 @@ extends SceneTree
 ## "--fields" adds farm fields with hedgerows and stone walls.
 ## "--no-text" hides the text of the demo.
 ## "--mesas" turns the mesas on, "--mesas=0.5" at half strength.
+## "--canyons" does the same with canyons.
 ## "--hemisphere-trees" swaps in a few-sided hemisphere with its own material as tree_mesh.
 
 var shots: Array = [
@@ -103,6 +104,9 @@ func _run() -> void:
 		if a.begins_with("--mesas"):
 			terrain.settings.mesa_strength = float(a.trim_prefix("--mesas=")) if a.contains("=") else 1.0
 			tag += "_mesas"
+		if a.begins_with("--canyons"):
+			terrain.settings.canyon_strength = float(a.trim_prefix("--canyons=")) if a.contains("=") else 1.0
+			tag += "_canyons"
 		if a.begins_with("--swap="):
 			terrain.swap_style = int(a.trim_prefix("--swap=")) as NoiseTerrain.SwapStyle
 			tag += "_swap" + a.trim_prefix("--swap=")

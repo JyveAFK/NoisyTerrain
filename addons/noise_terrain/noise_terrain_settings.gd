@@ -8,7 +8,8 @@ extends Resource
 ##  2. Detail noise (smaller, fractal) adds hills, ridged mountains and dunes on top.
 ##  3. Lake noise -> lake_curve sinks low ground below the water line to make lakes.
 ##  4. Mesas (if turned on) raise flat-topped hills with stepped cliffs in dry land.
-##  5. Cell overrides replace or add to chosen cells with a height-map texture.
+##  5. Canyons (if turned on) wind through dry land, with the same stepped cliffs.
+##  6. Cell overrides replace or add to chosen cells with a height-map texture.
 
 @export var seed: int = 1
 ## Size in metres of the biggest (most distant) terrain cell. Cell overrides use this size too.
@@ -47,6 +48,16 @@ extends Resource
 ## Metres from one flat step to the next, on average.
 @export_range(10.0, 300.0, 1.0, "or_greater") var mesa_step: float = 85.0
 
+@export_group("Canyons")
+## Winding cuts through dry land, with stepped cliffs. They are deepest through mesas and other high ground. 0 = none, 1 = full depth.
+@export_range(0.0, 1.0) var canyon_strength: float = 0.0
+## Metres across one bend. Larger also puts canyons further apart.
+@export_range(500.0, 20000.0, 1.0, "or_greater") var canyon_scale: float = 5000.0
+## Metres across the floor.
+@export_range(10.0, 1000.0, 1.0, "or_greater") var canyon_width: float = 110.0
+## Metres the floor lies below the general level of the land, but never below the water. (Hills and mesas come on top of this.)
+@export_range(10.0, 1000.0, 1.0, "or_greater") var canyon_depth: float = 180.0
+
 @export_group("Lakes")
 ## Metres across one lake.
 @export var lake_scale: float = 2600.0
@@ -66,6 +77,8 @@ extends Resource
 @export var overrides: Array[NoiseTerrainCellOverride] = []
 
 const _LUT: int = 256
+const _CANYON_FLOOR: float = 7.0 # Canyon floors stay this far above the water (m).
+const _CANYON_WALL: float = 1.2 # How steep canyon walls are on average, before they are cut into steps.
 
 var _biome: FastNoiseLite = FastNoiseLite.new()
 var _detail: FastNoiseLite = FastNoiseLite.new()
@@ -75,6 +88,7 @@ var _lake: FastNoiseLite = FastNoiseLite.new()
 var _moist: FastNoiseLite = FastNoiseLite.new()
 var _mesa: FastNoiseLite = FastNoiseLite.new()
 var _mesa_edge: FastNoiseLite = FastNoiseLite.new()
+var _canyon: FastNoiseLite = FastNoiseLite.new()
 var _height_lut: PackedFloat32Array = PackedFloat32Array()
 var _rough_lut: PackedFloat32Array = PackedFloat32Array()
 var _lake_lut: PackedFloat32Array = PackedFloat32Array()
@@ -115,6 +129,8 @@ func prepare() -> void:
 	_setup(_moist, 5, 1.0 / moisture_scale, 3, FastNoiseLite.FRACTAL_FBM)
 	_setup(_mesa, 6, 1.0 / mesa_scale, 2, FastNoiseLite.FRACTAL_FBM)
 	_setup(_mesa_edge, 7, 4.0 / mesa_scale, 3, FastNoiseLite.FRACTAL_FBM)
+	_setup(_canyon, 8, 1.0 / canyon_scale, 3, FastNoiseLite.FRACTAL_FBM)
+	_canyon.fractal_gain = 0.4 # Fewer small loops, which would be round pits.
 	_height_lut = _bake(height_curve)
 	_rough_lut = _bake(roughness_curve)
 	_lake_lut = _bake(lake_curve)
@@ -222,7 +238,7 @@ func field_cover(x: float, z: float, h: float, normal_y: float) -> float:
 ## Whether this land has long, steep cliffs. Then cells fit their triangles to the ground, which takes a little longer
 ## to build and keeps far cliffs from looking like a saw. Override it if your own land has cliffs.
 func has_cliffs() -> bool:
-	return mesa_strength > 0.0
+	return mesa_strength > 0.0 or canyon_strength > 0.0
 
 
 ## Ground height in metres at a world position. Safe on any thread after prepare().
@@ -276,6 +292,12 @@ func _noise_height(x: float, z: float) -> float:
 			var raised: Vector2 = _raise_mesa(x, z, h, room)
 			h = raised.x
 			on_mesa = raised.y
+	if canyon_strength > 0.0 and h > sea_level + _CANYON_FLOOR:
+		var open: float = smoothstep(0.42, 0.34, moisture(x, z)) * smoothstep(0.8, 0.5, rough)
+		if open > 0.0:
+			var cut: float = h - _cut_canyon(x, z, h, base, open)
+			h -= cut
+			on_mesa = maxf(on_mesa, smoothstep(0.0, 15.0, cut)) # No dunes there either.
 	# Dunes in dry areas above the water (none at all below sea_level + 2, so skip the lookups).
 	if dune_height > 0.0 and h > sea_level + 2.0:
 		var dry: float = smoothstep(0.42, 0.3, moisture(x, z))
@@ -299,6 +321,27 @@ func _raise_mesa(x: float, z: float, h: float, room: float) -> Vector2:
 		return Vector2(h, 0.0)
 	var lift: float = smoothstep(0.42, 0.85, place) * mesa_height * mesa_strength
 	return Vector2(lerpf(h, _step_height(h + lift), mesa * minf(mesa_strength * 4.0, 1.0)), mesa)
+
+
+## Lowers ground of height h to a canyon, if there is one here. level = the general level of the land, open = how much
+## room there is for canyons (0 none, 1 plenty): towards 0 the floor climbs until it meets the ground.
+## Returns the new height.
+func _cut_canyon(x: float, z: float, h: float, level: float, open: float) -> float:
+	var bottom: float = maxf(level - canyon_depth, sea_level + _CANYON_FLOOR) + (1.0 - open) * 700.0
+	if bottom >= h:
+		return h
+	# Canyons follow the line where the noise is 0. How far that is: the noise here, over how fast it changes.
+	var here: float = _canyon.get_noise_2d(x, z)
+	var most: float = 8.0 / canyon_scale
+	var reach: float = canyon_width * 0.5 + (h - bottom + mesa_step) / _CANYON_WALL
+	if absf(here) > reach * most:
+		return h
+	var change: Vector2 = Vector2(_canyon.get_noise_2d(x + 60.0, z) - _canyon.get_noise_2d(x - 60.0, z),
+			_canyon.get_noise_2d(x, z + 60.0) - _canyon.get_noise_2d(x, z - 60.0)) / 120.0
+	# (Not less than a little, or a canyon would close where the noise is level.)
+	var away: float = absf(here) / minf(sqrt(change.length_squared() + 0.1 / (canyon_scale * canyon_scale)), most)
+	var wall: float = _step_height(bottom + maxf(away - canyon_width * 0.5, 0.0) * _CANYON_WALL)
+	return lerpf(h, minf(h, maxf(wall, bottom)), canyon_strength)
 
 
 ## Snaps a height to the flat steps of the rock layers. Going up from one step: level ground, then a slope of
