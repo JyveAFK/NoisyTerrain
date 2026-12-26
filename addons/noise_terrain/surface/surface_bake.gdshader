@@ -7,6 +7,7 @@ const int MAX_LAYERS = 8; // The same as in noise_terrain_surface.gd.
 const float PAGE_PIXELS = 256.0; // These two are the same as in surface_baker.gd.
 const float BORDER_PIXELS = 4.0;
 const int GRID_WRAP = 65536;
+const float EDGE_GRID = 4.0; // The same as in surface_baker.gd.
 const float GREY = 0.18; // Leaves the ground's own colour as it is. SURFACE_GREY in surface_lookup.gdshaderinc.
 
 // The order of BreakUp in noise_terrain_surface_layer.gd.
@@ -28,6 +29,10 @@ uniform vec4 layer_steep[MAX_LAYERS];
 uniform vec4 layer_moist[MAX_LAYERS];
 uniform vec4 layer_grid[MAX_LAYERS]; // Patch at the page's corner: number (xy), place in it (zw).
 uniform vec4 layer_break[MAX_LAYERS]; // BREAK_ number, pages to patches, patches to textures, metres across the texture.
+// Makes the edges between surfaces ragged: spot of the page's corner on a grid of EDGE_GRID metres (number, place in it).
+uniform vec4 edge_place;
+uniform float edge_step = 0.25; // Pages to that grid.
+uniform float edge_wander = 0.0;
 uniform float height_blend = 1.0;
 uniform float sharpness = 5.0;
 uniform float coarse_roughness = 0.0;
@@ -154,8 +159,10 @@ void read_layer(int i, vec2 page, out vec4 a, out vec4 b) {
 	}
 }
 
-// 1 between the first two numbers of a rule, thinning out over the third beyond them.
-float within(vec4 rule, float value) {
+// 1 between the first two numbers of a rule, thinning out over the third beyond them. ragged: moves the edge, in
+// parts of that third number.
+float within(vec4 rule, float value, float ragged) {
+	value += ragged * rule.z;
 	return smoothstep(rule.x - rule.z, rule.x, value) * (1.0 - smoothstep(rule.y, rule.y + rule.z, value));
 }
 
@@ -163,13 +170,24 @@ void blit() {
 	vec2 page = (UV * (PAGE_PIXELS + 2.0 * BORDER_PIXELS) - BORDER_PIXELS) / PAGE_PIXELS; // 0 to 1 without the border.
 	float samples = float(textureSize(fields, 0).x); // One step fewer across, and a step on each side for the border.
 	vec4 ground = textureLod(fields, (page * (samples - 3.0) + 1.5) / samples, 0.0);
+	float ragged = 0.0;
+	if (edge_wander > 0.0) {
+		ivec2 number = ivec2(edge_place.xy + 0.5);
+		vec2 grid = edge_place.zw + page * edge_step;
+		// Bumps too small for the tile's pixels are left out.
+		float pixel = edge_step * EDGE_GRID / PAGE_PIXELS;
+		ragged = 0.6 * wobble(number, grid, 1, 40).x + 0.55 * wobble(number, grid, 3, 41).x * smoothstep(0.5, 0.2, pixel)
+				+ 0.35 * wobble(number, grid, 9, 42).x * smoothstep(0.16, 0.06, pixel);
+		ragged *= edge_wander;
+	}
 	float total = 0.0;
 	float taken = 0.0;
 	vec4 colour = vec4(0.0);
 	vec4 relief = vec4(0.0);
 	for (int i = 0; i < layer_count; i++) {
 		vec4 rule = layer_rule[i];
-		float weight = within(rule, ground.r) * within(layer_height[i], ground.g) * within(layer_steep[i], ground.b) * within(layer_moist[i], ground.a);
+		float weight = within(rule, ground.r, ragged) * within(layer_height[i], ground.g, ragged)
+				* within(layer_steep[i], ground.b, ragged) * within(layer_moist[i], ground.a, ragged);
 		if (weight <= 0.0) {
 			continue;
 		}

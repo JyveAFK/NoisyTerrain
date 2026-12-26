@@ -248,13 +248,14 @@ when `origin_shifted` fires. No shade is painted under them.
 
 ## Detailed ground
 
-Put a `NoiseTerrainSurface` resource in `surface` on `NoiseTerrain` for loose rock, gravel and stone slabs close by, with bumps
+Put a `NoiseTerrainSurface` resource in `surface` on `NoiseTerrain` for loose rock, gravel, stone slabs, fine rock and grass close by, with bumps
 that catch the sun. Empty (the default) = off: the ground is as before, and it costs nothing. To try it, press T in the demo, or
 put `demo/terrain_surfaces.tres` in the slot. While running, change it with `set_surface()`.
 
 - **`layers`**: the surfaces, up to 8. Each has its recipe, size, bumps and colours, `own_colour` (0 = the grass or sand under it
   shows through, 1 = its own colour only), and where it goes: limits for patch noise, height (m), steepness (degrees) and moisture.
   Where no layer goes, you see the terrain's own ground.
+- **`edge_wander`**: how ragged the edges of a surface are (0 = smooth outlines).
 - **`reach`**: how far it goes before it has faded out (m).
 - **`atlas_slots`** and **`half_float`**: memory. 16 x 16 tiles take 272 MB, or 136 MB with `half_float` off.
 - **`tiles_per_frame`** and **`slant_samples`**: work per frame, for making tiles and for drawing.

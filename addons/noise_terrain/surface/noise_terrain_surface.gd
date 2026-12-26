@@ -34,6 +34,8 @@ enum DebugView { OFF, LEVELS, STAND_INS }
 @export_range(0.0, 1.0) var height_blend: float = 1.0
 ## How sharp the edges between two layers are.
 @export_range(1.0, 16.0) var sharpness: float = 5.0
+## How ragged the edges of a surface are, in parts of the width it thins out over. 0 = smooth outlines.
+@export_range(0.0, 1.5, 0.05) var edge_wander: float = 0.8
 ## Strength of all bumps.
 @export_range(0.0, 3.0) var bump_strength: float = 1.0
 

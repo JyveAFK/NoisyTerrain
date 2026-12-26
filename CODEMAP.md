@@ -57,7 +57,7 @@ Used by `NoiseTerrain` when its `surface` is set (`_start_surface()`, `_update_s
 - `surface_library.gd` (`SurfaceLibrary`): draws the noise-made layers into two texture arrays, and keeps them on disk
   through `TreeBakeCache`. Uses `surface_noise.gdshader` (the recipes) and `surface_pack.gdshader` (slopes, colours, gaps). Raise its
   `VERSION` after changing either shader.
-- `surface_baker.gd` (`SurfaceBaker`): draws ground tiles into two atlases with `surface_bake.gdshader`, which mixes the layers and hides
+- `surface_baker.gd` (`SurfaceBaker`): draws ground tiles into two atlases with `surface_bake.gdshader`, which mixes the layers, makes their edges ragged and hides
   the repeats of their textures (`break_up` on a layer).
 - `surface_fields.gd` (`SurfaceFields`): what the ground is like under a tile (patch noise, height, steepness, moisture), from the
   terrain settings, on worker threads. For the coarsest pages also the shape of the land, which `surface_pages.gd` needs on hills.
@@ -146,7 +146,7 @@ there too.
 - **Ground or water look:** `terrain.gdshader`, `water.gdshader`, `_make_materials()`.
 - **Fields, hedgerows, stone walls:** the `fields` resource (`noise_terrain_fields.gd`), `field_cover()` in
   `noise_terrain_settings.gd` for where they are, `fields.gdshaderinc` for the ground, then `field_test.gd`.
-- **Look of rock, gravel and slabs:** the recipes in `surface_noise.gdshader` (raise `VERSION` in `surface_library.gd`), the colours in
+- **Look of rock, gravel, slabs, fine rock and grass:** the recipes in `surface_noise.gdshader` (raise `VERSION` in `surface_library.gd`), the colours in
   `get_gradient()`, sizes and placement in `demo/terrain_surfaces.tres` (the demo) and `demo/surface_test_layers.tres` (the test scene); then `surface_shots.gd` and `surface_bake_test.gd`.
 - **Clouds:** `noise_terrain_sky.gd` and `clouds.gdshaderinc`.
 - **Loading screens:** `stage_started` and `is_ready_around()` in `noise_terrain.gd`.

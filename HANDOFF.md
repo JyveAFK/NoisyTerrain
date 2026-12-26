@@ -505,6 +505,30 @@ The terrain's own tests, with the slot empty: `stream`, `seam`, `view_priority`,
 `swap_test.gd` fails on this slow machine (EASE jumps 1.9 m in one frame, more than a tenth of INSTANT's 5 m), and does so with the code from before stage 3
 too. `cache_test.gd` was stopped after two minutes, with the same numbers as before up to there.
 
+## Detailed ground, stage 4 (26 Dec 2026)
+
+All from noise, as the owner wants no scanned materials. That replaces the plan's two ready-made sets.
+
+- **Two new recipes** in `surface_noise.gdshader`: `FINE_ROCK` (broken faces in three sizes, cracks, earth in the hollows) and `GRASS`
+  (tufts of blades over earth). Grass was not in the plan; the owner asked for it. It keeps little colour of its own, so the terrain's
+  grass colours still show. The old recipes draw exactly as before, so `VERSION` stayed 1.
+- **Ragged edges** (`edge_wander`): noise in the bake shader moves every limit of a layer by a part of its softness, with bumps
+  of 4 m, 1.3 m and 0.4 m. Bumps too small for a level's pixels are left out.
+- **Placement in the demo:** gravel, then fine rock, then slabs as the patch noise rises, as in the reference pictures. Fine rock goes on dry
+  slopes too, and grass where moisture is above about 0.39.
+- **Choosing tiles** took 3.20 ms in one frame on the owner's computer. It is now spread over frames, 0.5 ms each
+  (`begin_pick()`, `continue_pick()`). After more than 32 m of flight since the last look, or an origin shift, it is still done in one go.
+- T turns the detail on and off in the flat test scene too.
+
+Owner's measurement of stage 3, in the demo in a window of 1152 x 648: drawing 3.56 ms with the detail, 2.63 ms without.
+The plan's goal is at most 1 ms more at 1080p, which has 2.8 times the pixels, so that is still open. `slant_samples` 2 or 1 costs less.
+
+Left for later: `surface_override()`, not asking for tiles behind hills, and LIGHT limits.
+
+Checked on Godot 4.8 with software rendering: `surface_bake_test.gd` in both renderers, `surface_pages_test.gd` (now also a pick in shares),
+`surface_terrain_test.gd`, views of the demo and the test scene, the test scene in Compatibility. The terrain's own tests were not run
+again: nothing outside `surface/`, `demo/` and `tools/` changed. Not checked: the new speeds on a real GPU, a web export.
+
 ## Fake shadows of far trees
 
 Asked for by the owner for NoisyRacer, where real shadows end at 100 m: fakes past there, real ones up close. Off by default here.

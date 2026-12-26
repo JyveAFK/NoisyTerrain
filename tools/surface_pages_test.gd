@@ -24,6 +24,7 @@ func _init() -> void:
 	for fltSpeed: float in [120.0, 916.0]:
 		for fltHeight: float in [2.0, 60.0, 400.0]:
 			_test_flight(fltSpeed, fltHeight)
+	_test_split()
 	_test_origin()
 	_test_small_cache()
 	print("time: %.2f ms to pick, %.2f ms to hand out tiles, on average" % [float(_intPickUsec) / 1000.0 / float(_intPicks),
@@ -42,6 +43,43 @@ func _make(intSlotsAcross: int = 16) -> SurfacePages:
 	var objPages: SurfacePages = SurfacePages.new()
 	objPages.setup(intSlotsAcross)
 	return objPages
+
+
+## A pick spread over many frames, with tiles baked in between, has to end up where a pick in one go does.
+func _test_split() -> void:
+	var objWhole: SurfacePages = _make()
+	var objSplit: SurfacePages = _make()
+	var vc3Camera: Vector3 = Vector3(51.0, 4.0, -20.0)
+	for objPages: SurfacePages in [objWhole, objSplit]:
+		_pick(objPages, vc3Camera, 0.0, 12.0)
+		for intFrame: int in 6:
+			objPages.take_pages(TILES_PER_FRAME)
+	vc3Camera.x += 6.0
+	_pick(objWhole, vc3Camera, 40.0, 12.0)
+	var vc3Forward: Vector3 = Basis.from_euler(Vector3(deg_to_rad(-12.0), deg_to_rad(40.0), 0.0)) * Vector3.FORWARD
+	objSplit.begin_pick(vc3Camera, vc3Forward, _view(vc3Camera, 40.0, 12.0), PIXEL, SAMPLES, _fltNow)
+	var intShares: int = 1
+	var intLongest: int = 0
+	var intStarted: int = Time.get_ticks_usec()
+	while not objSplit.continue_pick(0.0):
+		intLongest = maxi(intLongest, Time.get_ticks_usec() - intStarted)
+		intShares += 1
+		if intShares % 20 == 0:
+			objSplit.take_pages(1)
+		intStarted = Time.get_ticks_usec()
+	# What either has or still lacks must cover the same wanted pages.
+	var intDifferent: int = 0
+	for intMissing: int in objWhole.get_missing_count():
+		var vc3Page: Vector3i = objWhole.get_missing_page(intMissing)
+		var bolThere: bool = objSplit.get_tiles().has(vc3Page)
+		for intOther: int in objSplit.get_missing_count():
+			bolThere = bolThere or objSplit.get_missing_page(intOther) == vc3Page
+		intDifferent += 0 if bolThere else 1
+	for intMissing: int in objSplit.get_missing_count():
+		if objSplit.get_tiles().has(objSplit.get_missing_page(intMissing)):
+			intDifferent += 1
+	_expect(intDifferent == 0 and objSplit.intWanted == objWhole.intWanted and _count_wrong(objSplit) == 0,
+		"a pick in %d shares wants the same %d pages, the longest share %.2f ms" % [intShares, objSplit.intWanted, float(intLongest) / 1000.0])
 
 
 ## The four sides of a camera's view, normals outwards. fltTurn: 0 looks along -z.
