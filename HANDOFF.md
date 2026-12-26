@@ -476,3 +476,17 @@ Checked on Godot 4.8 with software rendering: `surface_pages_test.gd` (headless;
 4 tiles a frame), `surface_bake_test.gd` and shots by eye in Forward+ and desktop Compatibility, flights past an origin shift, and
 a jump to 400 km. Choosing tiles took about 0.6 ms ten times a second in the scene. Not checked: a real GPU, so neither the
 cost of drawing nor of baking 4 tiles a frame is known; a web export.
+
+## Fake shadows of far trees
+
+Asked for by the owner for NoisyRacer, where real shadows end at 100 m: fakes past there, real ones up close. Off by default here.
+
+- **On the ground** (`tree_cast_strength`): each tree's crown is an oval, laid on the cell's points away from the sun (UV2.x) while the cell is
+  built. The ground's slope at the tree counts for its length. It takes away sunlight instead of darkening the colour, so it has the
+  same colour as a real shadow and the two meet without a line. In cells of 128 m the points are 2.7 m apart, so shadows are soft.
+- Trees outside a cell throw shadows into it, so the build looks further on the side towards the sun, and `_trees_beside()` keeps dry
+  cells beside a wood from being skipped.
+- **On the trees** (`tree_sun_shade`): an impostor turns with its tree, so light baked for one time of day would come from another side on
+  every tree. `TreeSunShade` keeps three numbers a point instead, a fit that is good for any side, so one bake does for all hours. Adding
+  the sun's height as a fourth hardly helped (error 0.14 against 0.15 on the broadleaf). Trees do not shade each other in it.
+- The tree shaders now have their own `light()`: Godot's Burley diffuse, without the faint highlight.

@@ -37,6 +37,8 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
   own tree. It also reads a tree's colours for the ground (`ground_colours()`). The terrain uses it too, not only the lab. The conifer is in `noise_terrain.gd`.
 - `tree_impostor_baker.gd` renders a tree from many views and fits the cards; it uses the
   `impostor_normal_bake*` shaders for the normal map.
+- `tree_sun_shade.gd` (`TreeSunShade`) works out with rays how a tree shades itself, as three numbers for each point; the baker draws them
+  into an atlas with the `impostor_sun_bake*` shaders.
 - `tree_impostor.gd` is the baked result: it makes the card mesh and fills in the material.
 - `tree_bake_cache.gd` (`TreeBakeCache`) keeps baked cards and impostors in `user://noise_terrain_cache`, filed under a hash of the tree and
   the bake settings. Raise its `VERSION` after changing how trees are baked.
@@ -67,7 +69,8 @@ Stages 1 and 2: the test scene uses it, `NoiseTerrain` does not yet.
 - `terrain` (ground colours, edge stitching, cloud shadows), `water`, `sky_clouds`.
 - `tree` (models up close), `tree_billboard` (flat card), `tree_impostor` (impostor card).
 - `clouds.gdshaderinc`: cloud noise shared by `sky_clouds` and `terrain`.
-- `tree_fade.gdshaderinc`: distance fades, shared by the trees and `terrain`, and the shade on the ground under trees (`tree_shade()`). Mirrored by
+- `tree_fade.gdshaderinc`: distance fades, shared by the trees and `terrain`, the shade on the ground under trees (`tree_shade()`), and the
+  fake shadows past the real ones (`tree_cast_light()`, `tree_sun_light()`). Mirrored by
   `NoiseTerrain.tree_weights()`; keep the two in step.
 - `tree_fresh.gdshaderinc`: fade-in of late trees, from instance uniforms, and trees riding on ground that is easing.
 - `fields.gdshaderinc`: colours of farm fields and their borders, for `terrain` or a shader of your own. The same layout as
@@ -96,7 +99,7 @@ Stages 1 and 2: the test scene uses it, `NoiseTerrain` does not yet.
 | `seam_test.gd` | Cracks between detail levels, once all is built |
 | `swap_test.gd` | Ground jumps, cracks and holes while cells swap, INSTANT against EASE, then all three styles with cells arriving late. `--only=EASE` for one part |
 | `tree_pop_test.gd`, `tree_subset_test.gd`, `tree_coverage.gd` | Popping, same trees at every level, density |
-| `tree_ground_test.gd` | Hedgerows from `tree_moisture()`, ground colours read from trees, shade under trees |
+| `tree_ground_test.gd` | Hedgerows from `tree_moisture()`, ground colours read from trees, shade under trees, long shadows, how trees shade themselves |
 | `tree_mix_test.gd` | Mixed kinds of tree: shares, heights, the same kind at every level, and trees placed by hand |
 | `bake_cache_test.gd` | Baked trees kept on disk: loaded exactly as baked, baked again after any change (needs a display) |
 | `field_test.gd` | Fields: hedges and walls neither lost nor doubled between cells, on the ground, only where wanted |
@@ -133,6 +136,8 @@ there too.
 - **How trees are baked:** `tree_impostor_baker.gd`, `_render_tree_card()`; raise `VERSION` in `tree_bake_cache.gd`, then `bake_cache_test.gd`.
 - **Ground colour under trees:** `ground_colours()` in `impostor_test_trees.gd`. **Shade under trees:** `_shade_ground()` and
   `set_tree_shadow_range()` in `noise_terrain.gd`, `tree_shade()` in `tree_fade.gdshaderinc`, then `tree_ground_test.gd`.
+- **Fake shadows of far trees:** on the ground `_cast_shadow()`, `set_tree_sun()` and `_check_sun()` in `noise_terrain.gd`; on the trees
+  `tree_sun_shade.gd`; how both show in `tree_fade.gdshaderinc`. Then `tree_ground_test.gd` and `bake_cache_test.gd`.
 - **Ground or water look:** `terrain.gdshader`, `water.gdshader`, `_make_materials()`.
 - **Fields, hedgerows, stone walls:** the `fields` resource (`noise_terrain_fields.gd`), `field_cover()` in
   `noise_terrain_settings.gd` for where they are, `fields.gdshaderinc` for the ground, then `field_test.gd`.

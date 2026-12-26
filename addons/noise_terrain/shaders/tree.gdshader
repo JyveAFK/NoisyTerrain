@@ -19,16 +19,22 @@ uniform float alpha_scissor = -1.0; // Below 0 = off.
 varying flat float tint;
 varying flat float thin;
 varying flat float share;
+varying float sunlit; // Sunlight that gets through the tree's own crown.
 
 void vertex() {
 	vec3 base = MODEL_MATRIX[3].xyz;
 	float m = tree_metric(base);
 	thin = tree_thin(m, INSTANCE_CUSTOM.x) * tree_fresh(INSTANCE_CUSTOM.x);
 	share = tree_model_share(m);
+	sunlit = 1.0;
 	tint = 0.75 + 0.5 * INSTANCE_CUSTOM.y;
 	if (thin <= 0.0 || share <= 0.0) {
 		VERTEX = vec3(0.0); // Hidden: collapse to a point so nothing is drawn.
 	} else {
+		float fake = tree_sun_shade_strength * tree_fake_share(-(VIEW_MATRIX * vec4(base, 1.0)).z);
+		if (fake > 0.0) { // (CUSTOM0 is only there when NoiseTerrain.tree_sun_shade is on; then so is the strength.)
+			sunlit = tree_sun_light(CUSTOM0.xyz, normalize(transpose(mat3(MODEL_MATRIX)) * tree_sun), fake);
+		}
 		VERTEX *= tree_grow(m) * tree_fade_scale(thin);
 		VERTEX.y += tree_ride(INSTANCE_CUSTOM) / length(MODEL_MATRIX[1].xyz);
 	}
@@ -52,4 +58,8 @@ void fragment() {
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
+}
+
+void light() {
+	DIFFUSE_LIGHT += tree_light(NORMAL, LIGHT, VIEW, ROUGHNESS, LIGHT_COLOR) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit : 1.0);
 }

@@ -18,6 +18,9 @@ uniform bool impostor_blend = true; // Blend the three nearest views (else neare
 // The tree's normals for every view (its own space, packed to 0-1, premultiplied), if baked.
 uniform sampler2D impostor_normal_atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform bool impostor_normals = false;
+// Which parts of the tree the sun reaches (see TreeSunShade; packed like the normals), if baked.
+uniform sampler2D impostor_sun_atlas : source_color, filter_linear_mipmap, repeat_disable;
+uniform bool impostor_sun = false;
 
 vec2 imp_oct_encode(vec3 d) {
 	d /= abs(d.x) + abs(d.y) + abs(d.z);
@@ -145,6 +148,23 @@ vec3 imp_normal(vec3 f_local, vec4 f_cells, vec2 f_cell2, vec3 f_weights) {
 		s += imp_sample_normal_cell(f_cell2, f_local) * f_weights.z;
 	}
 	return normalize(s.rgb / max(s.a, 0.001) * 2.0 - 1.0 + vec3(0.0, 0.0001, 0.0));
+}
+
+vec4 imp_sample_sun_cell(vec2 cell, vec3 f_local) {
+	vec2 uv = imp_cell_uv(cell, f_local);
+	return uv.x < 0.0 ? vec4(0.0) : texture(impostor_sun_atlas, uv);
+}
+
+// The numbers of TreeSunShade here, blended over the same views as the colour.
+vec3 imp_sun(vec3 f_local, vec4 f_cells, vec2 f_cell2, vec3 f_weights) {
+	vec4 s = imp_sample_sun_cell(f_cells.xy, f_local) * f_weights.x;
+	if (f_weights.y > 0.0) {
+		s += imp_sample_sun_cell(f_cells.zw, f_local) * f_weights.y;
+	}
+	if (f_weights.z > 0.0) {
+		s += imp_sample_sun_cell(f_cell2, f_local) * f_weights.z;
+	}
+	return s.rgb / max(s.a, 0.001) * 2.0 - 1.0;
 }
 
 // View-space NORMAL for the fragment shader from the tree's own-space normal.
