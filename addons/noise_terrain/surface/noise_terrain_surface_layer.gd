@@ -36,6 +36,18 @@ enum BreakUp { NONE, MIX, CUT }
 @export_range(-1.0, 2.0, 0.01) var patch_to: float = 2.0
 ## ...and thins out over this much beyond them.
 @export_range(0.001, 1.0, 0.001) var patch_soft: float = 0.1
+## The same for the ground's height (m)...
+@export var height_from: float = -10000.0
+@export var height_to: float = 10000.0
+@export var height_soft: float = 20.0
+## ...for how steep it is (degrees, 0 = level)...
+@export_range(-10.0, 100.0, 0.5) var steep_from: float = -10.0
+@export_range(-10.0, 100.0, 0.5) var steep_to: float = 100.0
+@export_range(0.1, 45.0, 0.1) var steep_soft: float = 6.0
+## ...and for moisture (0 = desert, 1 = forest; grass starts at about 0.4). Where no surface goes, the terrain's own ground shows.
+@export_range(-1.0, 2.0, 0.01) var moist_from: float = -1.0
+@export_range(-1.0, 2.0, 0.01) var moist_to: float = 2.0
+@export_range(0.001, 1.0, 0.001) var moist_soft: float = 0.05
 
 
 ## The recipe's own colours, used while `gradient` is empty.

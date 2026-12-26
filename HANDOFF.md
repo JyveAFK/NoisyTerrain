@@ -476,3 +476,31 @@ Checked on Godot 4.8 with software rendering: `surface_pages_test.gd` (headless;
 4 tiles a frame), `surface_bake_test.gd` and shots by eye in Forward+ and desktop Compatibility, flights past an origin shift, and
 a jump to 400 km. Choosing tiles took about 0.6 ms ten times a second in the scene. Not checked: a real GPU, so neither the
 cost of drawing nor of baking 4 tiles a frame is known; a web export.
+
+## Detailed ground, stage 3 (26 Dec 2026)
+
+Stage 3 of `planTextures.md`: the detailed ground in the real terrain, as an option: `surface` on `NoiseTerrain`, empty by default.
+
+- With the slot empty, the plain `terrain.gdshader` is loaded as before and the new parts are not compiled. Two views with trees came out with
+  exactly the same pixels as before the change.
+- **Order of work:** `SurfacePages` says which pages are missing, `SurfaceFields` looks at the land there on at most two worker threads (one while
+  cells are being built), then `SurfaceBaker` draws up to `tiles_per_frame`, fewer while the pacer eases off.
+- **Hills:** each 256 m page comes with a small pyramid of heights and slopes in squares of 8 m and up. The picker uses it for
+  distances, for what is in view, and for how much a slope faces the camera. Land hidden behind hills still gets tiles.
+- `NEAR_SPREAD` in `surface_pages.gd` trades tiles for exactness. At 0.03, 0 to 5% of what is seen in the tested views is drawn a
+  level coarser than it should be. At 1 almost nothing is, but twice the tiles are asked for.
+- Steepness is always taken over 8 m each way, or surfaces would change as you come closer.
+- Where a layer thins out, its stones stand out of the terrain's own ground (`bare` in `surface_bake.gdshader`). A tile stores grey 0.18 and
+  own colour 0 there, which leaves the ground as it is.
+- On cliffs the detail fades out between about 52 and 63 degrees, as tiles are laid from above.
+- The surfaces in `demo/terrain_surfaces.tres` are a first guess at where things go. Grassland has none of its own yet.
+
+Left for later: `surface_override()` (a game placing surfaces itself), not asking for tiles behind hills, and LIGHT limits.
+
+Checked on Godot 4.8 with software rendering: `surface_terrain_test.gd`, `surface_pages_test.gd`, `surface_bake_test.gd` (both renderers), and views by eye: hills, FADE with trees and farm fields, desktop Compatibility, switching with T, an origin shift
+(same picture, no tile made again), and without worker threads. Not checked: a real GPU, so no speeds are known; a web export;
+`frame_rate_test.gd` with the detail on, as it runs without a display.
+
+The terrain's own tests, with the slot empty: `stream`, `seam`, `view_priority`, `tree_wait`, `tree_ground`, `tree_mix`, `field` and `frame_rate` pass.
+`swap_test.gd` fails on this slow machine (EASE jumps 1.9 m in one frame, more than a tenth of INSTANT's 5 m), and does so with the code from before stage 3
+too. `cache_test.gd` was stopped after two minutes, with the same numbers as before up to there.

@@ -1,10 +1,13 @@
 class_name NoiseTerrainSurface
 extends Resource
 ## Detailed ground surfaces: the list of layers and how they are mixed. The plan is in planTextures.md.
-## Stage 2: only demo/surface_test.tscn uses this so far. NoiseTerrain has no slot for it yet.
+## Put one in the `surface` slot of a NoiseTerrain to turn the detailed ground on.
 
 ## The most layers the bake shader takes. The same number is in surface_bake.gdshader.
 const MAX_LAYERS: int = 8
+
+## The order matches surface_debug in terrain.gdshader.
+enum DebugView { OFF, LEVELS, STAND_INS }
 
 @export var layers: Array[NoiseTerrainSurfaceLayer] = []
 ## Pixels across one layer's texture.
@@ -21,6 +24,9 @@ const MAX_LAYERS: int = 8
 @export_enum("10 x 10:10", "12 x 12:12", "16 x 16:16") var atlas_slots: int = 16
 ## Samples along the ground per pixel. More keeps low views sharper, and costs drawing time.
 @export_enum("1:1", "2:2", "4:4") var slant_samples: int = 4
+## For finding faults. LEVELS: each level of detail in its own colour. STAND_INS: red where a coarser tile stands in for one
+## that is still missing.
+@export var debug_view: DebugView = DebugView.OFF
 
 @export_group("Mixing")
 ## How much the layers' own heights decide which one shows where they meet: 0 = a plain fade,

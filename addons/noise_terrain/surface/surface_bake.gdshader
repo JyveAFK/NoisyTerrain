@@ -7,6 +7,7 @@ const int MAX_LAYERS = 8; // The same as in noise_terrain_surface.gd.
 const float PAGE_PIXELS = 256.0; // These two are the same as in surface_baker.gd.
 const float BORDER_PIXELS = 4.0;
 const int GRID_WRAP = 65536;
+const float GREY = 0.18; // Leaves the ground's own colour as it is. SURFACE_GREY in surface_lookup.gdshaderinc.
 
 // The order of BreakUp in noise_terrain_surface_layer.gd.
 const int BREAK_NONE = 0;
@@ -16,11 +17,15 @@ const float SLAB_ROWS = 7.0; // Cut patches are shifted by whole rows. The same 
 
 uniform sampler2DArray colour_layers : repeat_enable, filter_linear_mipmap;
 uniform sampler2DArray relief_layers : repeat_enable, filter_linear_mipmap;
-uniform sampler2D fields : repeat_disable, filter_linear; // The field patch: r = patch noise.
+uniform sampler2D fields : repeat_disable, filter_linear; // SurfaceFields: patch noise, height (m), steepness (degrees), moisture.
 uniform int layer_count = 1;
 uniform vec4 layer_place[MAX_LAYERS]; // Where the page starts in the texture (xy), pages to textures, mipmap.
 uniform vec4 layer_look[MAX_LAYERS]; // Tint, share of own colour.
 uniform vec4 layer_rule[MAX_LAYERS]; // Patch noise from, to, softness; what to multiply slopes by.
+// Where a layer goes: from, to, softness. Its patch noise is in layer_rule.
+uniform vec4 layer_height[MAX_LAYERS];
+uniform vec4 layer_steep[MAX_LAYERS];
+uniform vec4 layer_moist[MAX_LAYERS];
 uniform vec4 layer_grid[MAX_LAYERS]; // Patch at the page's corner: number (xy), place in it (zw).
 uniform vec4 layer_break[MAX_LAYERS]; // BREAK_ number, pages to patches, patches to textures, metres across the texture.
 uniform float height_blend = 1.0;
@@ -149,19 +154,26 @@ void read_layer(int i, vec2 page, out vec4 a, out vec4 b) {
 	}
 }
 
+// 1 between the first two numbers of a rule, thinning out over the third beyond them.
+float within(vec4 rule, float value) {
+	return smoothstep(rule.x - rule.z, rule.x, value) * (1.0 - smoothstep(rule.y, rule.y + rule.z, value));
+}
+
 void blit() {
 	vec2 page = (UV * (PAGE_PIXELS + 2.0 * BORDER_PIXELS) - BORDER_PIXELS) / PAGE_PIXELS; // 0 to 1 without the border.
 	float samples = float(textureSize(fields, 0).x); // One step fewer across, and a step on each side for the border.
-	float patch = textureLod(fields, (page * (samples - 3.0) + 1.5) / samples, 0.0).r;
+	vec4 ground = textureLod(fields, (page * (samples - 3.0) + 1.5) / samples, 0.0);
 	float total = 0.0;
+	float taken = 0.0;
 	vec4 colour = vec4(0.0);
 	vec4 relief = vec4(0.0);
 	for (int i = 0; i < layer_count; i++) {
 		vec4 rule = layer_rule[i];
-		float weight = smoothstep(rule.x - rule.z, rule.x, patch) * (1.0 - smoothstep(rule.y, rule.y + rule.z, patch));
+		float weight = within(rule, ground.r) * within(layer_height[i], ground.g) * within(layer_steep[i], ground.b) * within(layer_moist[i], ground.a);
 		if (weight <= 0.0) {
 			continue;
 		}
+		taken += weight;
 		vec4 a;
 		vec4 b;
 		read_layer(i, page, a, b);
@@ -171,13 +183,14 @@ void blit() {
 		relief += weight * vec4(b.xy * rule.w, b.zw);
 		total += weight;
 	}
-	if (total <= 0.0) { // No layer wants to be here: plain, flat and in the ground's own colour.
-		colour = vec4(vec3(0.18), 0.0);
-		relief = vec4(0.0, 0.0, 0.95, 1.0);
-	} else {
-		colour /= total;
-		relief /= total;
+	// What no layer takes stays bare: flat, and in the ground's own colour. Stones stand out of that too.
+	float bare = max(1.0 - taken, 0.0) * mix(1.0, pow(0.35, sharpness), height_blend);
+	if (total <= 0.0) {
+		bare = 1.0;
 	}
+	total += bare;
+	colour = (colour + bare * vec4(vec3(GREY), 0.0)) / total;
+	relief = (relief + bare * vec4(0.0, 0.0, 0.95, 1.0)) / total;
 	relief.z = mix(relief.z, 1.0, coarse_roughness);
 	if (pack_slopes) { // For RGBA8: any slope fits into 0 to 1, with the finest steps near level ground.
 		relief.xy = 0.5 + 0.5 * relief.xy / (1.0 + abs(relief.xy));

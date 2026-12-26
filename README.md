@@ -231,6 +231,25 @@ tall trees, small trees and shrubs. Empty (the default) = one kind, and nothing 
 and thinned out like the rest. They may lean. Kind 0 is the terrain's own tree, then those in `tree_mix`. Move the node
 when `origin_shifted` fires. No shade is painted under them.
 
+## Detailed ground
+
+Put a `NoiseTerrainSurface` resource in `surface` on `NoiseTerrain` for loose rock, gravel and stone slabs close by, with bumps
+that catch the sun. Empty (the default) = off: the ground is as before, and it costs nothing. To try it, press T in the demo, or
+put `demo/terrain_surfaces.tres` in the slot. While running, change it with `set_surface()`.
+
+- **`layers`**: the surfaces, up to 8. Each has its recipe, size, bumps and colours, `own_colour` (0 = the grass or sand under it
+  shows through, 1 = its own colour only), and where it goes: limits for patch noise, height (m), steepness (degrees) and moisture.
+  Where no layer goes, you see the terrain's own ground.
+- **`reach`**: how far it goes before it has faded out (m).
+- **`atlas_slots`** and **`half_float`**: memory. 16 x 16 tiles take 272 MB, or 136 MB with `half_float` off.
+- **`tiles_per_frame`** and **`slant_samples`**: work per frame, for making tiles and for drawing.
+- **`debug_view`**: colours for the levels of detail, or red where a coarser tile stands in.
+
+The surfaces are made of noise when the game starts, and kept on disk after that. Tiles are made as the camera needs them, after the cells,
+and fewer at a time while frames come late (`target_fps`). Farm fields, beaches, snow and the shade under trees go on top. With a
+`terrain_material` of your own, include `surface_lookup.gdshaderinc` and call `surface_sample()`, as `terrain.gdshader` does.
+It needs a display.
+
 ## Fields, hedgerows and stone walls
 
 Put a `NoiseTerrainFields` resource in `fields` on `NoiseTerrain` for a patchwork of farm fields. Empty (the

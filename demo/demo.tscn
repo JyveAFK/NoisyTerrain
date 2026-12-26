@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain.gd" id="1_onu7k"]
 [ext_resource type="Resource" path="res://demo/terrain_settings.tres" id="2_s1s6j"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain_sky.gd" id="4_oeqrt"]
 [ext_resource type="Script" path="res://demo/fly_camera.gd" id="5_ykvhj"]
 [ext_resource type="Script" path="res://demo/hud.gd" id="6_1rqa4"]
+[ext_resource type="Resource" path="res://demo/terrain_surfaces.tres" id="7_tdg64"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_xm42s"]
 shader = ExtResource("3_onvmd")
@@ -87,3 +88,4 @@ theme_override_constants/outline_size = 4
 script = ExtResource("6_1rqa4")
 terrain = NodePath("../../NoiseTerrain")
 camera = NodePath("../../FlyCamera")
+detail = ExtResource("7_tdg64")
