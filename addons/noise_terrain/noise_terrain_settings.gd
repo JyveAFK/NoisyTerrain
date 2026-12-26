@@ -7,7 +7,8 @@ extends Resource
 ##  1. Biome noise (very large) -> height_curve gives the base land height, roughness_curve says how hilly.
 ##  2. Detail noise (smaller, fractal) adds hills, ridged mountains and dunes on top.
 ##  3. Lake noise -> lake_curve sinks low ground below the water line to make lakes.
-##  4. Cell overrides replace or add to chosen cells with a height-map texture.
+##  4. Mesas (if turned on) raise flat-topped hills with stepped cliffs in dry land.
+##  5. Cell overrides replace or add to chosen cells with a height-map texture.
 
 @export var seed: int = 1
 ## Size in metres of the biggest (most distant) terrain cell. Cell overrides use this size too.
@@ -36,6 +37,16 @@ extends Resource
 @export var dune_height: float = 22.0
 @export var dune_scale: float = 260.0
 
+@export_group("Mesas")
+## Flat-topped hills with stepped cliffs in dry land. 0 = none, 1 = full height.
+@export_range(0.0, 1.0) var mesa_strength: float = 0.0
+## Metres from one mesa to the next.
+@export_range(500.0, 10000.0, 1.0, "or_greater") var mesa_scale: float = 2600.0
+## Metres the tallest mesas rise above the land round them, at full strength.
+@export_range(20.0, 1000.0, 1.0, "or_greater") var mesa_height: float = 260.0
+## Metres from one flat step to the next, on average.
+@export_range(10.0, 300.0, 1.0, "or_greater") var mesa_step: float = 85.0
+
 @export_group("Lakes")
 ## Metres across one lake.
 @export var lake_scale: float = 2600.0
@@ -62,9 +73,12 @@ var _ridge: FastNoiseLite = FastNoiseLite.new()
 var _dune: FastNoiseLite = FastNoiseLite.new()
 var _lake: FastNoiseLite = FastNoiseLite.new()
 var _moist: FastNoiseLite = FastNoiseLite.new()
+var _mesa: FastNoiseLite = FastNoiseLite.new()
+var _mesa_edge: FastNoiseLite = FastNoiseLite.new()
 var _height_lut: PackedFloat32Array = PackedFloat32Array()
 var _rough_lut: PackedFloat32Array = PackedFloat32Array()
 var _lake_lut: PackedFloat32Array = PackedFloat32Array()
+var _lake_from: float = 2.0 # The lake noise where lake_curve starts to sink the ground (2 = no lakes).
 var _cells: Dictionary = {} # Vector2i -> [PackedFloat32Array, width, height, NoiseTerrainCellOverride]
 var _prepared: bool = false
 
@@ -99,9 +113,16 @@ func prepare() -> void:
 	_setup(_dune, 3, 1.0 / dune_scale, 2, FastNoiseLite.FRACTAL_RIDGED)
 	_setup(_lake, 4, 1.0 / lake_scale, 2, FastNoiseLite.FRACTAL_FBM)
 	_setup(_moist, 5, 1.0 / moisture_scale, 3, FastNoiseLite.FRACTAL_FBM)
+	_setup(_mesa, 6, 1.0 / mesa_scale, 2, FastNoiseLite.FRACTAL_FBM)
+	_setup(_mesa_edge, 7, 4.0 / mesa_scale, 3, FastNoiseLite.FRACTAL_FBM)
 	_height_lut = _bake(height_curve)
 	_rough_lut = _bake(roughness_curve)
 	_lake_lut = _bake(lake_curve)
+	_lake_from = 2.0
+	for i: int in _LUT:
+		if _lake_lut[i] > 0.0:
+			_lake_from = float(i) / float(_LUT - 1)
+			break
 	_cells.clear()
 	for o: NoiseTerrainCellOverride in overrides:
 		if o == null or o.height_map == null:
@@ -198,6 +219,12 @@ func field_cover(x: float, z: float, h: float, normal_y: float) -> float:
 			* smoothstep(0.955, 0.975, normal_y)
 
 
+## Whether this land has long, steep cliffs. Then cells fit their triangles to the ground, which takes a little longer
+## to build and keeps far cliffs from looking like a saw. Override it if your own land has cliffs.
+func has_cliffs() -> bool:
+	return mesa_strength > 0.0
+
+
 ## Ground height in metres at a world position. Safe on any thread after prepare().
 func height(x: float, z: float) -> float:
 	var h: float = _noise_height(x, z)
@@ -229,20 +256,70 @@ func _noise_height(x: float, z: float) -> float:
 	# Lakes: sink low ground under the water line.
 	# The lake strength fades in and out with the base height (never a hard cut-off, which
 	# would leave a cliff along that contour): none on the sea bed, none on high ground.
+	var by_lake: float = 0.0 # Near or in a lake: no room for mesas.
 	if base > sea_level - lake_depth * 3.0 and base < lake_max_altitude:
-		var sink: float = _lut(_lake_lut, _lake.get_noise_2d(x, z) * 0.9 + 0.5)
+		var lake: float = _lake.get_noise_2d(x, z) * 0.9 + 0.5
+		var sink: float = _lut(_lake_lut, lake)
+		if mesa_strength > 0.0:
+			# Starts well before the shore, or the steps would pile up into one wall there.
+			by_lake = smoothstep(_lake_from - 0.3, _lake_from + 0.1, lake) * smoothstep(lake_max_altitude, lake_max_altitude * 0.4, base)
 		if sink > 0.0:
 			sink *= smoothstep(lake_max_altitude, lake_max_altitude * 0.4, base)
 			sink *= smoothstep(sea_level - lake_depth * 3.0, sea_level + 4.0, base)
 			sink = sink * sink * (3.0 - 2.0 * sink) # Ease in and out for gentle shores.
 			h = lerpf(h, minf(h, sea_level - lake_depth), sink)
+	var on_mesa: float = 0.0
+	if mesa_strength > 0.0 and base > sea_level:
+		var room: float = smoothstep(0.42, 0.32, moisture(x, z)) * smoothstep(sea_level, sea_level + 25.0, base) \
+				* smoothstep(0.7, 0.4, rough) * (1.0 - by_lake)
+		if room > 0.0:
+			var raised: Vector2 = _raise_mesa(x, z, h, room)
+			h = raised.x
+			on_mesa = raised.y
 	# Dunes in dry areas above the water (none at all below sea_level + 2, so skip the lookups).
 	if dune_height > 0.0 and h > sea_level + 2.0:
 		var dry: float = smoothstep(0.42, 0.3, moisture(x, z))
 		if dry > 0.0:
 			var dune: float = _dune.get_noise_2d(x * 0.45 + z * 0.2, z) * 0.5 + 0.5
-			h += dry * dune_height * dune * smoothstep(sea_level + 2.0, sea_level + 30.0, h) * (1.0 - rough * 0.7)
+			h += dry * dune_height * dune * smoothstep(sea_level + 2.0, sea_level + 30.0, h) * (1.0 - rough * 0.7) * (1.0 - on_mesa)
 	return h
+
+
+## Raises ground of height h to a mesa, if there is one here. room = how much space there is for mesas (0 none,
+## 1 plenty): they get smaller and rarer towards 0, not lower, so they end in cliffs too.
+## Returns the new height, and how much of a mesa this is (0 to 1).
+func _raise_mesa(x: float, z: float, h: float, room: float) -> Vector2:
+	var place: float = _mesa.get_noise_2d(x, z) * 0.9 + 0.5 - (1.0 - room) * 0.5
+	if place < 0.35:
+		return Vector2(h, 0.0)
+	var edge: float = _mesa_edge.get_noise_2d(x, z)
+	place += edge * 0.08 * smoothstep(0.35, 0.45, place)
+	var mesa: float = smoothstep(0.42, 0.52, place)
+	if mesa <= 0.0:
+		return Vector2(h, 0.0)
+	var lift: float = smoothstep(0.42, 0.85, place) * mesa_height * mesa_strength
+	return Vector2(lerpf(h, _step_height(h + lift), mesa * minf(mesa_strength * 4.0, 1.0)), mesa)
+
+
+## Snaps a height to the flat steps of the rock layers. Going up from one step: level ground, then a slope of
+## fallen rock, then a cliff. The layers lie at the same heights everywhere, and are not all equally thick.
+func _step_height(h: float) -> float:
+	var t: float = (h - sea_level) / mesa_step
+	var layer: float = floorf(t)
+	if t < _layer_floor(layer):
+		layer -= 1.0
+	elif t >= _layer_floor(layer + 1.0):
+		layer += 1.0
+	var bottom: float = _layer_floor(layer)
+	var thick: float = _layer_floor(layer + 1.0) - bottom
+	var part: float = (t - bottom) / thick
+	part = 0.06 * part + 0.34 * smoothstep(0.40, 0.88, part) + 0.60 * smoothstep(0.76, 0.97, part)
+	return sea_level + (bottom + part * thick) * mesa_step
+
+
+## Where a rock layer starts, counted in layers of the average thickness.
+static func _layer_floor(layer: float) -> float:
+	return layer + 0.2 * sin(layer * 2.4)
 
 
 static func _bilinear(data: PackedFloat32Array, w: int, h: int, u: float, v: float) -> float:

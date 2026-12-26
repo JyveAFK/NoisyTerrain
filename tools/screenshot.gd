@@ -10,6 +10,8 @@ extends SceneTree
 ## "--surface" adds the detailed ground of demo/terrain_surfaces.tres; "--surface=1" shows its levels, "--surface=2" stand-in tiles.
 ## "--swap=0..2" picks how cells take over (instant, fade, ease).
 ## "--fields" adds farm fields with hedgerows and stone walls.
+## "--no-text" hides the text of the demo.
+## "--mesas" turns the mesas on, "--mesas=0.5" at half strength.
 ## "--hemisphere-trees" swaps in a few-sided hemisphere with its own material as tree_mesh.
 
 var shots: Array = [
@@ -96,6 +98,11 @@ func _run() -> void:
 			terrain.surface = load("res://demo/terrain_surfaces.tres")
 			terrain.surface.debug_view = int(a.trim_prefix("--surface").trim_prefix("=")) as NoiseTerrainSurface.DebugView
 			tag += "_surface" + a.trim_prefix("--surface").trim_prefix("=")
+		if a == "--no-text":
+			scene.get_node("HUD").visible = false
+		if a.begins_with("--mesas"):
+			terrain.settings.mesa_strength = float(a.trim_prefix("--mesas=")) if a.contains("=") else 1.0
+			tag += "_mesas"
 		if a.begins_with("--swap="):
 			terrain.swap_style = int(a.trim_prefix("--swap=")) as NoiseTerrain.SwapStyle
 			tag += "_swap" + a.trim_prefix("--swap=")

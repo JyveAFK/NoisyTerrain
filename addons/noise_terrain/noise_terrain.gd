@@ -296,6 +296,8 @@ var _cuts: int = 0 # Times a cell can be cut in two both ways, to draw only some
 var _pieces: Array[PackedByteArray] = [] # The triangles of each piece, as the mesh stores them.
 var _all_pieces: PackedByteArray = PackedByteArray() # A one for each.
 var _all_indices: PackedByteArray = PackedByteArray() # All of _pieces in a row.
+var _square_at: PackedInt32Array = PackedInt32Array() # Where in _indices each square's two triangles start.
+var _turns_squares: bool = false # Whether squares may be split along the other diagonal. See _turned().
 var _origin_x: float = 0.0
 var _origin_z: float = 0.0
 var _last_select: Vector3 = Vector3(INF, INF, INF)
@@ -365,6 +367,7 @@ func _ready() -> void:
 	await _begin_stage(2, "Preparing the trees")
 	_make_materials()
 	_make_pieces()
+	_turns_squares = settings.has_cliffs()
 	var sources: Array[Mesh] = _list_tree_kinds()
 	_tree_ground = ImpostorTestTrees.ground_colours(sources[0])
 	for i: int in sources.size():
@@ -738,7 +741,7 @@ func _take_kept() -> void:
 		# The materials may be those of an earlier terrain, and pieces of the cell may have been left out.
 		r.mesh.surface_set_material(0, terrain_material)
 		if not _swap.masks:
-			RenderingServer.mesh_surface_update_index_region(r.mesh.get_rid(), 0, 0, _all_indices)
+			RenderingServer.mesh_surface_update_index_region(r.mesh.get_rid(), 0, 0, _all_indices if r.indices.is_empty() else r.indices)
 		if r.edge_mesh != null:
 			r.edge_mesh.surface_set_material(0, _field_material)
 		_running[key] = true
@@ -1037,10 +1040,14 @@ func _draw_pieces(cell: MeshInstance3D, part: PackedByteArray) -> void:
 	if _swap.masks: # The old pieces are needed for a moment longer, to dissolve.
 		_swap.mask(cell, part)
 		return
+	var own: PackedByteArray = cell.get_meta("indices", _all_indices)
 	var indices: PackedByteArray = PackedByteArray()
+	var start: int = 0
 	for i: int in part.size():
+		var end: int = start + _pieces[i].size()
 		if part[i] == 1:
-			indices.append_array(_pieces[i])
+			indices.append_array(own.slice(start, end))
+		start = end
 	indices.resize(_indices.size() * 2) # The rest is 0.
 	RenderingServer.mesh_surface_update_index_region(cell.mesh.get_rid(), 0, 0, indices)
 
@@ -1244,6 +1251,8 @@ func _add_cell(r: Dictionary) -> void:
 		edges.mesh = r.edge_mesh
 		edges.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if fields.shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cell.add_child(edges)
+	if not r.indices.is_empty():
+		cell.set_meta("indices", r.indices)
 	cell.set_meta("bytes", _cell_bytes(r))
 	add_child(cell)
 	_nodes[r.key] = cell
@@ -1479,7 +1488,7 @@ func _build(key: Vector3i) -> void:
 			for k: int in range(1, n):
 				if between:
 					var at: int = _edge_vertex(e, k, n)
-					var shift: float = _coarse_height(s, key, d, k if e < 2 else (e & 1) * n, k if e >= 2 else (e & 1) * n, n, heights, gw, ox, oz, step) - vertices[at].y
+					var shift: float = _coarse_height(s, key, d, k if e < 2 else (e & 1) * n, k if e >= 2 else (e & 1) * n, n, heights, gw, ox, oz, step, _turns_squares) - vertices[at].y
 					for v: int in [at, main + e * vw + k]:
 						if d <= 4:
 							edge_shift[v * 4 + d - 1] = shift
@@ -1511,7 +1520,7 @@ func _build(key: Vector3i) -> void:
 		for v: int in points:
 			edge_id[v] = Vector2(float(5 + corner), 0.0)
 		for d: int in range(1, most_drop + 1):
-			var move: float = _coarse_height(s, key, d, column * n, row * n, n, heights, gw, ox, oz, step) - vertices[src].y
+			var move: float = _coarse_height(s, key, d, column * n, row * n, n, heights, gw, ox, oz, step, _turns_squares) - vertices[src].y
 			low = minf(low, vertices[src].y + move)
 			high = maxf(high, vertices[src].y + move)
 			for v: int in points:
@@ -1710,7 +1719,8 @@ func _build(key: Vector3i) -> void:
 		arrays[Mesh.ARRAY_TEX_UV2] = cast
 	arrays[Mesh.ARRAY_CUSTOM0] = edge_shift
 	arrays[Mesh.ARRAY_CUSTOM2] = far_shift
-	arrays[Mesh.ARRAY_INDEX] = _indices
+	var own_indices: PackedInt32Array = _turn_squares(heights) if _turns_squares else _indices
+	arrays[Mesh.ARRAY_INDEX] = own_indices
 	var format: int = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	format |= Mesh.ARRAY_CUSTOM_RGBA_HALF << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT
 	if swap_style == SwapStyle.EASE:
@@ -1725,7 +1735,7 @@ func _build(key: Vector3i) -> void:
 	var result: Dictionary = {
 		"key": key, "mesh": mesh, "x": ox, "z": oz, "size": size,
 		"tree_buffer": tree_buffer, "tree_buffers": _sort_by_kind(tree_buffer, kind_of), "tree_count": tree_count, "vertex_count": vertices.size(), "edge_mesh": edge_mesh,
-		"cast_sun": cast_sun,
+		"cast_sun": cast_sun, "indices": _index_bytes(own_indices) if _turns_squares else PackedByteArray(),
 	}
 	_mutex.lock()
 	_results.append(result)
@@ -1785,18 +1795,20 @@ func _coarser_shapes(s: NoiseTerrainSettings, key: Vector3i, heights: PackedFloa
 				var h_10: float = heights[g + m]
 				var h_01: float = heights[g + m * gw]
 				var h_11: float = heights[g + m * gw + m]
+				var turned: bool = _turns_squares and _turned(h_00, h_10, h_01, h_11)
 				for r: int in rows:
 					var tz: float = float(r) * part
 					var v: int = (cj * m + r) * vw + ci * m
-					# The two triangles of a square, split the way make_pieces() does.
+					# The two triangles of a square, split the way make_pieces() does, or the other way.
 					var here: Vector4 = look_00 + (look_01 - look_00) * tz
-					var along: Vector4 = (look_10 - look_00) * part
+					var along: Vector4 = (look_11 - look_01 if turned else look_10 - look_00) * part
 					var ground: float = h_00 + (h_01 - h_00) * tz
-					var climb: float = (h_10 - h_00) * part
+					var climb: float = (h_11 - h_01 if turned else h_10 - h_00) * part
+					var diagonal: int = r if turned else m - r
 					for q: int in columns:
-						if q == m - r: # Over the diagonal, into the second triangle.
-							along = (look_11 - look_01) * part
-							climb = (h_11 - h_01) * part
+						if q == diagonal: # Over the diagonal, into the second triangle.
+							along = (look_10 - look_00 if turned else look_11 - look_01) * part
+							climb = (h_10 - h_00 if turned else h_11 - h_01) * part
 						# Normal (x, z) and forest cover, 8 bits each in one float (which holds 24
 						# exactly). Unpacked by shape_look() in terrain.gdshader.
 						var f: float = 127.0 / sqrt(here.x * here.x + here.y * here.y + here.z * here.z)
@@ -1863,7 +1875,7 @@ static func _step_height(s: NoiseTerrainSettings, i: int, j: int, n: int, height
 
 
 ## Height at this cell's point (i, j) of the ground as the cell d levels coarser draws it.
-static func _coarse_height(s: NoiseTerrainSettings, key: Vector3i, d: int, i: int, j: int, n: int, heights: PackedFloat32Array, gw: int, ox: float, oz: float, step: float) -> float:
+static func _coarse_height(s: NoiseTerrainSettings, key: Vector3i, d: int, i: int, j: int, n: int, heights: PackedFloat32Array, gw: int, ox: float, oz: float, step: float, may_turn: bool) -> float:
 	var m: int = 1 << d
 	var start_x: int = (key.y - ((key.y >> d) << d)) * n # This cell's start on the coarse grid, in steps.
 	var start_z: int = (key.z - ((key.z >> d) << d)) * n
@@ -1877,6 +1889,12 @@ static func _coarse_height(s: NoiseTerrainSettings, key: Vector3i, d: int, i: in
 		Vector3(1.0, 1.0, tx + tz - 1.0) if second else Vector3(0.0, 0.0, 1.0 - tx - tz),
 		Vector3(1.0, 0.0, 1.0 - tz if second else tx),
 		Vector3(0.0, 1.0, 1.0 - tx if second else tz)]
+	if may_turn and _turned(_step_height(s, i0, j0, n, heights, gw, ox, oz, step), _step_height(s, i0 + m, j0, n, heights, gw, ox, oz, step),
+			_step_height(s, i0, j0 + m, n, heights, gw, ox, oz, step), _step_height(s, i0 + m, j0 + m, n, heights, gw, ox, oz, step)):
+		corners = [
+			Vector3(0.0, 0.0, 1.0 - maxf(tx, tz)),
+			Vector3(0.0, 1.0, tz - tx) if tz > tx else Vector3(1.0, 0.0, tx - tz),
+			Vector3(1.0, 1.0, minf(tx, tz))]
 	var out: float = 0.0
 	for c: Vector3 in corners:
 		if c.z > 0.0:
@@ -1929,16 +1947,54 @@ static func make_pieces(n: int, cuts: int) -> Array[PackedInt32Array]:
 	return pieces
 
 
+## Whether a square of ground, given by the heights of its corners, is better split from its first corner to its last
+## than the usual way. Following the flatter diagonal keeps the edge of a cliff that runs aslant from looking like a saw.
+static func _turned(h_00: float, h_10: float, h_01: float, h_11: float) -> bool:
+	return absf(h_00 - h_11) < absf(h_10 - h_01)
+
+
+## The triangles of a cell with these heights (as in _build()), each square split the better way.
+func _turn_squares(heights: PackedFloat32Array) -> PackedInt32Array:
+	var out: PackedInt32Array = _indices.duplicate()
+	var n: int = cell_resolution
+	var vw: int = n + 1
+	var gw: int = n + 3
+	for j: int in n:
+		for i: int in n:
+			var g: int = (j + 1) * gw + i + 1
+			if not _turned(heights[g], heights[g + 1], heights[g + gw], heights[g + gw + 1]):
+				continue
+			var a: int = j * vw + i
+			var at: int = _square_at[j * n + i]
+			# From a, a + 1, a + vw and a + 1, a + vw + 1, a + vw.
+			out[at + 2] = a + vw + 1
+			out[at + 3] = a
+	return out
+
+
+## Triangles as the mesh stores them: a cell has few enough points for Godot to keep 16-bit numbers.
+static func _index_bytes(indices: PackedInt32Array) -> PackedByteArray:
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(indices.size() * 2)
+	for i: int in indices.size():
+		bytes.encode_u16(i * 2, indices[i])
+	return bytes
+
+
 ## The triangles of a cell, in as many pieces as its squares allow.
 func _make_pieces() -> void:
 	while _cuts < _MOST_CUTS and cell_resolution % (2 << _cuts) == 0:
 		_cuts += 1
+	var width: int = cell_resolution >> _cuts # Of a piece, in squares.
+	_square_at.resize(cell_resolution * cell_resolution)
 	for piece: PackedInt32Array in make_pieces(cell_resolution, _cuts):
+		var row: int = (_pieces.size() >> _cuts) * width
+		var column: int = (_pieces.size() & ((1 << _cuts) - 1)) * width
+		for j: int in width:
+			for i: int in width:
+				_square_at[(row + j) * cell_resolution + column + i] = _indices.size() + (j * width + i) * 6
 		_indices.append_array(piece)
-		var bytes: PackedByteArray = PackedByteArray() # A cell has few enough points for Godot to keep 16-bit numbers.
-		bytes.resize(piece.size() * 2)
-		for i: int in piece.size():
-			bytes.encode_u16(i * 2, piece[i])
+		var bytes: PackedByteArray = _index_bytes(piece)
 		_pieces.append(bytes)
 		_all_indices.append_array(bytes)
 	_all_pieces.resize(_pieces.size())

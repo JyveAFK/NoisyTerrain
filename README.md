@@ -25,9 +25,22 @@ Made for Godot 4.8 (Forward+). Everything is GDScript and shaders.
 3. **Lake noise** is read through `lake_curve`, which sinks low ground under the water line.
    Edit that curve to make lakes rarer, commoner, or steeper-sided.
 4. **Moisture noise** picks desert, grass or forest. Height picks the tree line and snow line.
-5. **Cell overrides** replace (or add to) chosen cells, blended at the edges so there is no seam.
+5. **Mesas** (off by default) raise flat-topped hills with stepped cliffs, see below.
+6. **Cell overrides** replace (or add to) chosen cells, blended at the edges so there is no seam.
 
 Every height comes only from world position and the seed, so the same seed always gives the same world.
+
+### Mesas
+
+Set `mesa_strength` above 0 (1 = full height) for flat-topped hills with stepped cliffs in dry land. At 0 the land is
+exactly as without them. In the demo, M turns them on and off.
+
+- `mesa_scale` (2600 m): from one mesa to the next. `mesa_height` (260 m): how far the tallest rise.
+- `mesa_step` (85 m): from one flat step to the next, on average. The layers are not all equally thick.
+- They keep away from lakes, the sea, wet land and high mountains, and have no dunes on them.
+- Cells also split their squares along the better diagonal then, so that far cliffs don't look like a saw. Cells take
+  about 3 ms longer to build (10 ms instead of 7 without trees, on a slow machine). Land of your own with long cliffs can ask for this with `has_cliffs()`.
+- With `swap_style` EASE, ground near cliffs can still make a small jump (up to about 0.3 m) at the end of an ease.
 
 Hooks for a subclass of `NoiseTerrainSettings` (a game's own world shape), besides
 `_noise_height()` and `moisture()`:

@@ -5,8 +5,9 @@ extends SceneTree
 ## Then the same while cells are built one at a time, fast enough to outrun them, so that big cells give way piece by
 ## piece (all three styles; jumps are only printed there, as late cells jump further).
 ## Fails (exit code 1) if EASE jumps by more than a tenth of the INSTANT jump, or anything cracks or leaves holes.
-## Run: godot --headless --fixed-fps 60 --path . -s tools/swap_test.gd [-- --speed=120] [--only=built|INSTANT|FADE|EASE]
-## --only: just the first part, or just that style of the second.
+## Run: godot --headless --fixed-fps 60 --path . -s tools/swap_test.gd [-- --speed=120] [--only=built|INSTANT|FADE|EASE] [--mesas]
+## --only: just the first part, or just that style of the second. --mesas: over land with cliffs, where squares are split either way, so easing
+## cells don't end quite on the next shape: up to a quarter is allowed.
 
 const Cover: GDScript = preload("res://tools/cover_check.gd")
 const POINTS: int = 1500
@@ -14,6 +15,8 @@ const FRAMES: int = 500
 
 var _arrays: Dictionary = {} # Mesh -> [vertices, moves], read once.
 var _speed: float = 120.0
+var _start: Vector3 = Vector3(600.0, 420.0, 1500.0)
+var _mesas: float = 0.0
 
 
 func _init() -> void:
@@ -24,6 +27,9 @@ func _run() -> void:
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--speed="):
 			_speed = float(a.trim_prefix("--speed="))
+		if a == "--mesas": # Over land with cliffs instead.
+			_mesas = 1.0
+			_start = Vector3(11300.0, 420.0, 12300.0)
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	var ok: bool = true
 	var only: String = ""
@@ -33,7 +39,7 @@ func _run() -> void:
 	if only in ["", "built"]:
 		var instant: Dictionary = await _fly(NoiseTerrain.SwapStyle.INSTANT, false)
 		var eased: Dictionary = await _fly(NoiseTerrain.SwapStyle.EASE, false)
-		ok = eased.jump < instant.jump * 0.1 and eased.crack < 0.05 and eased.holes == 0 and eased.doubles == 0 and eased.swaps > 0
+		ok = eased.jump < instant.jump * (0.25 if _mesas > 0.0 else 0.1) and eased.crack < 0.05 and eased.holes == 0 and eased.doubles == 0 and eased.swaps > 0
 	for style: NoiseTerrain.SwapStyle in [NoiseTerrain.SwapStyle.INSTANT, NoiseTerrain.SwapStyle.FADE, NoiseTerrain.SwapStyle.EASE]:
 		if only in ["", NoiseTerrain.SwapStyle.keys()[style]]:
 			var late: Dictionary = await _fly(style, true)
@@ -46,6 +52,7 @@ func _run() -> void:
 func _fly(style: NoiseTerrain.SwapStyle, late: bool) -> Dictionary:
 	var terrain: NoiseTerrain = NoiseTerrain.new()
 	terrain.settings = load("res://demo/terrain_settings.tres")
+	terrain.settings.mesa_strength = _mesas
 	terrain.swap_style = style
 	terrain.trees = late # Without a display no trees are drawn, but cells with trees are never cut in pieces.
 	terrain.tree_grid = 4 # Few, as only the ground is looked at.
@@ -56,7 +63,7 @@ func _fly(style: NoiseTerrain.SwapStyle, late: bool) -> Dictionary:
 	terrain.cells_per_frame = 1000
 	terrain.shift_distance = 0.0
 	var target: Node3D = Node3D.new()
-	target.position = Vector3(600.0, 420.0, 1500.0)
+	target.position = _start
 	root.add_child(target)
 	terrain.target = target
 	root.add_child(terrain)
@@ -68,7 +75,7 @@ func _fly(style: NoiseTerrain.SwapStyle, late: bool) -> Dictionary:
 	random.seed = 5
 	var points: Array[Vector2] = []
 	for i: int in floori(POINTS * 0.2) if late else POINTS:
-		points.append(Vector2(random.randf_range(-1400.0, 2600.0), random.randf_range(-1400.0, 2600.0)))
+		points.append(Vector2(random.randf_range(-1400.0, 2600.0) + _start.x - 600.0, random.randf_range(-1400.0, 2600.0) + _start.z - 1500.0))
 	var last: PackedFloat32Array = PackedFloat32Array()
 	var out: Dictionary = {"jump": 0.0, "crack": 0.0, "holes": 0, "doubles": 0, "swaps": 0, "in_part": 0}
 	var shown: Dictionary = {}
@@ -132,6 +139,13 @@ func _cell_height(terrain: NoiseTerrain, key: Vector3i, p: Vector2) -> float:
 	var j: int = clampi(floori(w), 0, n - 1)
 	var tx: float = u - float(i)
 	var tz: float = w - float(j)
+	if terrain._turns_squares:
+		# As the mesh has it: the heights the cell was built with choose, not where they have eased to.
+		var verts: PackedVector3Array = terrain._nodes[key].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] if not _arrays.has(terrain._nodes[key].mesh) else _arrays[terrain._nodes[key].mesh][0]
+		var a: int = j * (n + 1) + i
+		if NoiseTerrain._turned(verts[a].y, verts[a + 1].y, verts[a + n + 1].y, verts[a + n + 2].y):
+			var third: float = _point(terrain, key, i, j + 1) * (tz - tx) if tz > tx else _point(terrain, key, i + 1, j) * (tx - tz)
+			return _point(terrain, key, i, j) * (1.0 - maxf(tx, tz)) + third + _point(terrain, key, i + 1, j + 1) * minf(tx, tz)
 	if tx + tz <= 1.0:
 		return _point(terrain, key, i, j) * (1.0 - tx - tz) + _point(terrain, key, i + 1, j) * tx + _point(terrain, key, i, j + 1) * tz
 	return _point(terrain, key, i + 1, j + 1) * (tx + tz - 1.0) + _point(terrain, key, i, j + 1) * (1.0 - tx) + _point(terrain, key, i + 1, j) * (1.0 - tz)

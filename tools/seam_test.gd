@@ -5,7 +5,7 @@ var _verts: Dictionary = {} # Cell key -> its vertex positions (read once).
 ## shown cell next to a coarser one, how far its edge points sit from the coarser cell's edge,
 ## before and after the edge stitching the terrain shader does (edge_drop + CUSTOM0 and CUSTOM2).
 ## swap_test.gd does it while cells are being built.
-## Run: godot --headless --path . -s tools/seam_test.gd
+## Run: godot --headless --path . -s tools/seam_test.gd (add "-- --mesas" for land with cliffs)
 
 
 func _init() -> void:
@@ -15,6 +15,10 @@ func _init() -> void:
 func _run() -> void:
 	var terrain: NoiseTerrain = NoiseTerrain.new()
 	terrain.settings = NoiseTerrainSettings.new()
+	var at: Vector2 = Vector2(300.0, 300.0)
+	if OS.get_cmdline_user_args().has("--mesas"):
+		terrain.settings.mesa_strength = 1.0
+		at = Vector2(11300.0, 11700.0)
 	terrain.trees = false
 	terrain.water = false
 	var target: Node3D = Node3D.new()
@@ -23,7 +27,7 @@ func _run() -> void:
 	root.add_child(terrain)
 	while not terrain._started:
 		await process_frame
-	var p: Vector3 = Vector3(300.0, terrain.settings.height(300.0, 300.0) + 40.0, 300.0)
+	var p: Vector3 = Vector3(at.x, terrain.settings.height(at.x, at.y) + 40.0, at.y)
 	var o: Vector2 = terrain.get_origin()
 	target.global_position = Vector3(p.x - o.x, p.y, p.z - o.y)
 	var start: int = Time.get_ticks_msec()

@@ -55,7 +55,7 @@ func _run() -> void:
 			foreign += 1
 		if cell.get_meta("pieces", second._all_pieces) == second._all_pieces:
 			var data: Dictionary = RenderingServer.mesh_get_surface(cell.mesh.get_rid(), 0)
-			if data.index_data != second._all_indices:
+			if data.index_data != cell.get_meta("indices", second._all_indices):
 				cut += 1
 	_check("its own material on every cell", foreign == 0, "%d without" % foreign)
 	if DisplayServer.get_name() == "headless":
