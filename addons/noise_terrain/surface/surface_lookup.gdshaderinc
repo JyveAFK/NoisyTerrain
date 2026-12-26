@@ -58,9 +58,12 @@ void surface_read(ivec2 slot, vec2 spot, out vec4 colour, out vec4 relief) {
 }
 
 void surface_add(vec2 place, int level, float share, inout vec4 colour, inout vec4 relief, inout float total) {
+	if (share <= 0.0) {
+		return;
+	}
 	vec2 spot;
 	ivec3 found = surface_find(place, level, spot);
-	if (found.z < 0 || share <= 0.0) {
+	if (found.z < 0) {
 		return;
 	}
 	vec4 c;
@@ -79,8 +82,9 @@ float surface_sample(vec2 place, out vec4 colour, out vec4 relief, out float lev
 	vec2 far_way = length(across) > length(along) ? across : along;
 	float longest = length(far_way);
 	float shortest = min(length(across), length(along));
-	// Seen at a slant, a pixel covers a long thin strip. Several samples along it allow a finer level.
-	float samples = float(surface_slant);
+	// Seen at a slant, a pixel covers a long thin strip. Several samples along it allow a finer level: as many as it is
+	// longer than wide, at most.
+	float samples = clamp(ceil(longest / max(shortest, 0.000001) - 0.05), 1.0, float(surface_slant));
 	level = log2(max(max(shortest, longest / samples), 0.00001) * SURFACE_PAGE_PIXELS) + surface_coarser;
 	// Past the coarsest level, flatten the bumps instead of letting them glitter.
 	float flatten = exp2(-max(level - float(SURFACE_LEVELS - 1), 0.0));
@@ -89,12 +93,17 @@ float surface_sample(vec2 place, out vec4 colour, out vec4 relief, out float lev
 	level = clamp(level, 0.0, float(SURFACE_LEVELS - 1));
 	int fine = int(floor(level));
 	int coarse = min(fine + 1, SURFACE_LEVELS - 1);
-	float to_coarse = level - float(fine);
+	// The levels blend into each other over the middle half only, so that every other pixel needs just one.
+	float to_coarse = clamp((level - float(fine)) * 2.0 - 0.5, 0.0, 1.0);
 
 	colour = vec4(0.0);
 	relief = vec4(0.0);
+	float gone = length(place - surface_centre);
+	if (gone >= surface_reach) {
+		return 0.0;
+	}
 	float total = 0.0;
-	for (int i = 0; i < surface_slant; i++) {
+	for (int i = 0; i < int(samples); i++) {
 		vec2 spot = place + far_way * ((float(i) + 0.5) / samples - 0.5);
 		surface_add(spot, fine, 1.0 - to_coarse, colour, relief, total);
 		surface_add(spot, coarse, to_coarse, colour, relief, total);
@@ -105,7 +114,7 @@ float surface_sample(vec2 place, out vec4 colour, out vec4 relief, out float lev
 	colour /= total;
 	relief /= total;
 	relief.xy *= flatten;
-	return 1.0 - smoothstep(surface_reach * 0.667, surface_reach, length(place - surface_centre));
+	return 1.0 - smoothstep(surface_reach * 0.667, surface_reach, gone);
 }
 
 // The Compatibility renderer wants ALBEDO in sRGB: use this where OUTPUT_IS_SRGB.

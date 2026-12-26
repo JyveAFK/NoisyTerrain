@@ -5,6 +5,7 @@ extends SceneTree
 
 const PIXEL: float = 0.00107 # 1080p, 60 degrees.
 const TOP: int = 8
+const ATLAS: int = 32 # The default of atlas_slots.
 
 var _intFailures: int = 0
 var _resSettings: NoiseTerrainSettings
@@ -35,6 +36,9 @@ func _run() -> void:
 	_test_view(Vector3(3000.0, 3.0, -11600.0), 15.0, 120.0)
 	_test_view(Vector3(-7400.0, 1.7, -12000.0), 8.0, 0.0)
 	_test_view(Vector3(-3000.0, 60.0, -12000.0), 20.0, 20.0)
+	_test_circles(Vector3(-3000.0, 2.0, -12000.0), 14.0)
+	_test_circles(Vector3(3000.0, 3.0, -11600.0), 15.0)
+	_test_circles(Vector3(-3000.0, 60.0, -12000.0), 20.0)
 	_test_flight(120.0, 15.0)
 	_test_flight(916.0, 80.0)
 	print("all good" if _intFailures == 0 else "%d checks failed" % _intFailures)
@@ -211,3 +215,29 @@ func _test_flight(fltSpeed: float, fltOver: float) -> void:
 				if objPages.get_drawn_level(Vector3i(TOP, floori(vc3Hit.x / 256.0), floori(vc3Hit.z / 256.0))) < 0:
 					intHoles += 1
 	_expect(intSeen > 50 and intHoles == 0, "4 s at %.0f m/s over the hills: %d holes in %d places looked at" % [fltSpeed, intHoles, intSeen])
+
+
+## Turns round on the spot three times, stopping eight times a round. Once all tiles are there, none may be made again.
+func _test_circles(vc3Place: Vector3, fltDown: float) -> void:
+	var vc3Camera: Vector3 = Vector3(vc3Place.x, _resSettings.height(vc3Place.x, vc3Place.z) + vc3Place.y, vc3Place.z)
+	var objPages: SurfacePages = SurfacePages.new()
+	objPages.setup(ATLAS)
+	objPages.bolLand = true
+	objPages.fltReach = 932.0
+	var fltNow: float = 0.0
+	var intBakedArray: Array[int] = []
+	for intRound: int in 3:
+		var intBefore: int = objPages.intBaked
+		for intStep: int in 32:
+			var basLook: Basis = Basis.from_euler(Vector3(deg_to_rad(-fltDown), TAU * float(intStep) / 32.0, 0.0))
+			for intPick: int in (20 if intStep % 4 == 0 else 1): # Ten a second.
+				_pick(objPages, vc3Camera, basLook, fltNow)
+				fltNow += 0.1
+				for intMissing: int in objPages.get_missing_count():
+					var vc3Page: Vector3i = objPages.get_missing_page(intMissing)
+					if vc3Page.x == TOP:
+						objPages.dicShapes[vc3Page] = _get_shape(vc3Page)
+				objPages.take_pages(24)
+		intBakedArray.append(objPages.intBaked - intBefore)
+	_expect(intBakedArray[2] == 0, "%.0f m up, three times round: %d tiles made, then %d, then %d. %d of %d slots used" % [vc3Place.y,
+		intBakedArray[0], intBakedArray[1], intBakedArray[2], objPages.get_used_count(), objPages.get_slot_count()])

@@ -37,6 +37,7 @@ func _make_surface(resLayerArray: Array[NoiseTerrainSurfaceLayer]) -> NoiseTerra
 	var resSurface: NoiseTerrainSurface = NoiseTerrainSurface.new()
 	resSurface.texture_size = SIZE
 	resSurface.layers = resLayerArray
+	resSurface.half_float = true # Slopes as they are; the 8-bit ones have their own check.
 	return resSurface
 
 

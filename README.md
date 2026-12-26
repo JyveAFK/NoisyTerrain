@@ -257,7 +257,8 @@ put `demo/terrain_surfaces.tres` in the slot. While running, change it with `set
   Where no layer goes, you see the terrain's own ground.
 - **`edge_wander`**: how ragged the edges of a surface are (0 = smooth outlines).
 - **`reach`**: how far it goes before it has faded out (m).
-- **`atlas_slots`** and **`half_float`**: memory. 16 x 16 tiles take 272 MB, or 136 MB with `half_float` off.
+- **`atlas_slots`** and **`half_float`**: memory. 32 x 32 tiles (the default) take 545 MB and hold a full turn on the spot, so nothing is
+  made again when you turn back. 24 x 24 takes 306 MB and 16 x 16 136 MB. `half_float` doubles that for finer steps.
 - **`tiles_per_frame`** and **`slant_samples`**: work per frame, for making tiles and for drawing.
 - **`debug_view`**: colours for the levels of detail, or red where a coarser tile stands in.
 

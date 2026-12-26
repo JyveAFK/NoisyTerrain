@@ -12,17 +12,19 @@ enum DebugView { OFF, LEVELS, STAND_INS }
 @export var layers: Array[NoiseTerrainSurfaceLayer] = []
 ## Pixels across one layer's texture.
 @export_enum("512:512", "1024:1024", "2048:2048") var texture_size: int = 1024
-## Finer steps in the baked tiles, for twice the memory.
-@export var half_float: bool = true
+## Finer steps in the baked tiles, for twice the memory. The difference is hard to see.
+@export var half_float: bool = false
 
 @export_group("Tiles")
 ## How far the detail reaches (m). It fades to plain ground over the last third.
 @export_range(100.0, 900.0) var reach: float = 900.0
 ## Tiles made per frame at most. More catches up sooner after a turn, fewer keeps the frame rate steadier.
 @export_range(1, 32) var tiles_per_frame: int = 4
-## Tiles kept, each way. With fewer than the view needs, the ground gets a little coarser. 10 is the least for the full reach.
-@export_enum("10 x 10:10", "12 x 12:12", "16 x 16:16") var atlas_slots: int = 16
-## Samples along the ground per pixel. More keeps low views sharper, and costs drawing time.
+## Tiles kept, each way. A view needs up to 256, and a full turn about 900: with 32 x 32 (545 MB, or twice that with half_float)
+## nothing is made again when you turn back. 24 x 24 takes 306 MB, 16 x 16 136 MB. With fewer than the view needs, the ground gets a
+## little coarser. 10 is the least for the full reach.
+@export_enum("10 x 10:10", "12 x 12:12", "16 x 16:16", "24 x 24:24", "32 x 32:32") var atlas_slots: int = 32
+## Most samples along the ground per pixel, taken where it is seen at a slant. More keeps low views sharper, and costs drawing time.
 @export_enum("1:1", "2:2", "4:4") var slant_samples: int = 4
 ## For finding faults. LEVELS: each level of detail in its own colour. STAND_INS: red where a coarser tile stands in for one
 ## that is still missing.
