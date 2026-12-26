@@ -605,3 +605,22 @@ with software drawing. Not checked: a real GPU, or how it looks in motion.
   (mirrored in `tree_weights()`). Trees still are all gone by the same distances, but start to go at `density_distance` instead of 1.27 x that.
 - Every cell with shade now has UV2 (8 bytes a point). Building cells took the same time (`tree_subset_test`).
 - `swap_test` fails, and did before this change too (run headless on 4 slow cores). Not looked into.
+
+## Mesas (26 Dec 2026)
+
+Asked for by the owner as the first new landform, with dry canyons to be cut through them next. Off by default (`mesa_strength` 0).
+
+- **Shape:** a large noise says where mesas are and lifts the ground, then the height is snapped to steps: level, a slope of fallen rock, a
+  cliff. A second noise wobbles the outline before the snapping, so the tops stay level.
+- **Near lakes, wet land, the sea and mountains** the place noise is lowered instead of the lift, so mesas get smaller there and still end in
+  cliffs. It has to start well before a lake's shore: with a short fade all steps piled up into one wall.
+- **Saw teeth:** past 2 km the points of a cell are 43 m apart, more than a cliff is wide, and cliffs running aslant across the squares looked like a saw.
+  `_turned()` splits each square along the flatter diagonal. The rule only needs the four corners, so a finer cell can work out how a coarser one is drawn.
+  Only on when `has_cliffs()`, so other land keeps its exact triangles; a cell then has indices of its own (`indices`).
+- **Strata** lie at the same heights everywhere, so canyons can use `_step_height()` for their walls too.
+- **For FloatingIslands**, which has its own copies: `_raise_mesa()`, `_step_height()`, `_layer_floor()`, the four settings and the two noises
+  stand alone; it needs its own rule for where there is room. The turned squares touch its copy of the cell building.
+
+Checked with software rendering: `mesa_test.gd`; `seam`, `swap` (all styles) and `kept_cells` with and without mesas; `field`; `stream` over mesas; the pictures.
+Heights at 250,000 places are the same as before with mesas off. Not checked: a real GPU, LIGHT and the web with mesas.
+Known: detailed ground is laid from above, so it fades out on the cliffs themselves, which show the plain rock colour.
