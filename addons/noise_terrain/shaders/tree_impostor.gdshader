@@ -17,18 +17,24 @@ varying flat vec4 cells;
 varying flat vec2 cell2;
 varying flat vec3 weights;
 varying vec3 local;
+varying flat vec4 sun_here; // Towards the sun in the tree's own space, and how much of its shade shows.
+varying float sunlit;
 
 void vertex() {
 	vec3 base = MODEL_MATRIX[3].xyz;
 	float m = tree_metric(base);
 	thin = tree_thin(m, INSTANCE_CUSTOM.x) * tree_fresh(INSTANCE_CUSTOM.x);
 	share = tree_model_share(m);
+	sun_here = vec4(0.0);
 	tint = 0.75 + 0.5 * INSTANCE_CUSTOM.y;
 	if (thin <= 0.0 || share >= 1.0) {
 		VERTEX = vec3(0.0); // Hidden: collapse to a point so nothing is drawn.
 	} else {
 		vec3 centre = (MODEL_MATRIX * vec4(impostor_center, 1.0)).xyz;
 		vec3 d = imp_view_dir(transpose(mat3(MODEL_MATRIX)) * (CAMERA_POSITION_WORLD - centre));
+		if (impostor_sun) {
+			sun_here = vec4(normalize(transpose(mat3(MODEL_MATRIX)) * tree_sun), tree_sun_shade_strength * tree_fake_share(-(VIEW_MATRIX * vec4(base, 1.0)).z));
+		}
 		vec4 fc;
 		vec2 fc2;
 		vec3 fw;
@@ -58,6 +64,14 @@ void fragment() {
 	if (impostor_normals) {
 		NORMAL = imp_view_normal(imp_normal(local, cells, cell2, weights), MODEL_MATRIX, VIEW_MATRIX);
 	}
+	sunlit = 1.0;
+	if (sun_here.w > 0.0) {
+		sunlit = tree_sun_light(imp_sun(local, cells, cell2, weights), sun_here.xyz, sun_here.w);
+	}
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;
+}
+
+void light() {
+	DIFFUSE_LIGHT += tree_light(NORMAL, LIGHT, VIEW, ROUGHNESS, LIGHT_COLOR) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunlit : 1.0);
 }
