@@ -6,11 +6,14 @@ extends RefCounted
 ## A page of level k is a square of 2^k metres. Pages are named by whole numbers, in world coordinates.
 ## Every call that draws tiles is in here, because Godot 4.8 marks blit_rect_multi() as experimental.
 
-## These three are also in surface_bake.gdshader.
+## This and BORDER_PIXELS are also in surface_bake.gdshader.
 const PAGE_PIXELS: int = 256
 ## Extra pixels on each side of a tile, so that smooth filtering never reads the tile next to it.
 const BORDER_PIXELS: int = 4
+## Steps across a page in the fields, and the longest a step may get (m): coarse pages take more of them, or their
+## patches would not match those of the finer ones.
 const FIELD_STEPS: int = 8
+const FIELD_STEP_LONGEST: float = 8.0
 const TILE_PIXELS: int = PAGE_PIXELS + 2 * BORDER_PIXELS
 ## Patches that hide repeats are numbered up to here, then start again. Also in surface_bake.gdshader.
 const GRID_WRAP: float = 65536.0
@@ -108,12 +111,13 @@ func bake_tile(vc2Slot: Vector2i, intLevel: int, vc2Page: Vector2i) -> void:
 			_texExtraArray, Color.WHITE, 0, _matBake)
 
 
-## What the ground is like across a page: FIELD_STEPS steps, plus one on each side for the border. Samples
+## What the ground is like across a page: FIELD_STEPS steps or more, plus one on each side for the border. Samples
 ## sit on the same world positions as the next page's, so tiles agree along their edges.
 ## Only patch noise so far. Height, steepness and moisture come with the terrain, in stage 3.
 func _make_field_patch(fltCornerX: float, fltCornerZ: float, fltPageSize: float) -> ImageTexture:
-	var intSamples: int = FIELD_STEPS + 3
-	var fltStep: float = fltPageSize / float(FIELD_STEPS)
+	var intSteps: int = maxi(FIELD_STEPS, ceili(fltPageSize / FIELD_STEP_LONGEST))
+	var intSamples: int = intSteps + 3
+	var fltStep: float = fltPageSize / float(intSteps)
 	var imgFields: Image = Image.create_empty(intSamples, intSamples, false, Image.FORMAT_RGBAH)
 	for intZ: int in intSamples:
 		for intX: int in intSamples:

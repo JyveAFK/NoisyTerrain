@@ -6,7 +6,6 @@ render_mode blend_disabled; // Compatibility blends by alpha without it.
 const int MAX_LAYERS = 8; // The same as in noise_terrain_surface.gd.
 const float PAGE_PIXELS = 256.0; // These two are the same as in surface_baker.gd.
 const float BORDER_PIXELS = 4.0;
-const float FIELD_STEPS = 8.0;
 const int GRID_WRAP = 65536;
 
 // The order of BreakUp in noise_terrain_surface_layer.gd.
@@ -152,7 +151,8 @@ void read_layer(int i, vec2 page, out vec4 a, out vec4 b) {
 
 void blit() {
 	vec2 page = (UV * (PAGE_PIXELS + 2.0 * BORDER_PIXELS) - BORDER_PIXELS) / PAGE_PIXELS; // 0 to 1 without the border.
-	float patch = textureLod(fields, (page * FIELD_STEPS + 1.5) / (FIELD_STEPS + 3.0), 0.0).r;
+	float samples = float(textureSize(fields, 0).x); // One step fewer across, and a step on each side for the border.
+	float patch = textureLod(fields, (page * (samples - 3.0) + 1.5) / samples, 0.0).r;
 	float total = 0.0;
 	vec4 colour = vec4(0.0);
 	vec4 relief = vec4(0.0);

@@ -1,25 +1,25 @@
 extends Node3D
-## Test scene for the detailed ground surfaces, stage 1 of planTextures.md: a flat square, 64 m across, with a
-## fixed set of baked tiles and a low sun. It is sharpest within 4 m of the middle, where the camera starts.
-## Keys are listed on screen. The surfaces themselves are in surface_test_layers.tres.
+## Test scene for the detailed ground surfaces, stage 2 of planTextures.md: an endless flat ground with a low sun, whose
+## tiles follow the camera. Keys are listed on screen. The surfaces themselves are in surface_test_layers.tres.
 
-## These three are also in surface_test.gdshader.
-const LEVELS: int = 4
-const PAGES: int = 8
-const SLOTS: int = 16
 ## The lowest the camera may go (m).
 const LOWEST: float = 0.25
+## Once the camera is this far out, everything is moved back by as much, as NoiseTerrain does (m).
+const ORIGIN_STEP: float = 4096.0
+## The ground moves along in steps of this (m).
+const GROUND_STEP: float = 64.0
 
 @export var surface: NoiseTerrainSurface
-@export var tiles_per_frame: int = 4
 ## The sun's height above the horizon and its direction (degrees).
 @export var sun_height: float = 16.0
 @export var sun_turn: float = 60.0
 
 var bolReady: bool = false
+var objStream: SurfaceStream = SurfaceStream.new()
+## The world position of the scene's (0, 0).
+var fltOriginX: float = 0.0
+var fltOriginZ: float = 0.0
 
-var _objLibrary: SurfaceLibrary = SurfaceLibrary.new()
-var _objBaker: SurfaceBaker
 var _matGround: ShaderMaterial = ShaderMaterial.new()
 var _strStage: String = ""
 var _fltTileMs: float = 0.0
@@ -30,6 +30,7 @@ var _bolLevels: bool = false
 @onready var _nodSun: DirectionalLight3D = $Sun
 @onready var _nodCamera: Camera3D = $Camera
 @onready var _nodInfo: Label = $HUD/Info
+@onready var _nodPictures: SurfaceDebug = $HUD/Pictures
 
 
 func _ready() -> void:
@@ -37,8 +38,11 @@ func _ready() -> void:
 	_matGround.shader = load("res://demo/surface_test.gdshader")
 	_nodGround.material_override = _matGround
 	_nodGround.visible = false
+	_nodPictures.visible = false
+	objStream.add_material(_matGround)
+	_nodPictures.setup(objStream)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
-	_objLibrary.progress.connect(func(intDone: int, intTotal: int, strTitle: String) -> void:
+	objStream.progress.connect(func(intDone: int, intTotal: int, strTitle: String) -> void:
 		_strStage = "making surfaces: %d of %d (%d%%) %s" % [intDone, intTotal, roundi(100.0 * float(intDone) / maxf(float(intTotal), 1.0)), strTitle])
 	place_sun()
 	rebuild()
@@ -47,28 +51,26 @@ func _ready() -> void:
 ## Makes the surfaces and all the tiles again.
 func rebuild() -> void:
 	bolReady = false
-	await _objLibrary.build(surface)
-	_objBaker = SurfaceBaker.new()
-	_objBaker.setup(surface, _objLibrary, Vector2i(SLOTS, SLOTS))
-	var intTotal: int = LEVELS * PAGES * PAGES
+	await objStream.start(surface)
 	var intStarted: int = Time.get_ticks_usec()
-	for intSlot: int in intTotal:
-		var intInLevel: int = intSlot % (PAGES * PAGES)
-		var vc2Page: Vector2i = Vector2i(intInLevel % PAGES, floori(float(intInLevel) / float(PAGES))) - Vector2i(4, 4)
-		var vc2Slot: Vector2i = Vector2i(intSlot % SLOTS, floori(float(intSlot) / float(SLOTS)))
-		_objBaker.bake_tile(vc2Slot, floori(float(intSlot) / float(PAGES * PAGES)), vc2Page)
-		if (intSlot + 1) % tiles_per_frame == 0:
-			_strStage = "baking tiles: %d of %d (%d%%)" % [intSlot + 1, intTotal, roundi(100.0 * float(intSlot + 1) / float(intTotal))]
-			await get_tree().process_frame
-		if (intSlot + 1) % (PAGES * PAGES) == 0:
-			print("[NoiseTerrain] surfaces: baked %d of %d tiles (%d%%)" % [intSlot + 1, intTotal, roundi(100.0 * float(intSlot + 1) / float(intTotal))])
-	print("[NoiseTerrain] surfaces: tiles done in %d ms, atlases take %.0f MB" % [roundi(float(Time.get_ticks_usec() - intStarted) / 1000.0), _objBaker.get_memory_mb()])
+	var intShown: int = 0
+	# With a small atlas not everything may fit, so it also ends when nothing more gets baked.
+	var intIdle: int = 0
+	while not objStream.is_settled() and intIdle < 30:
+		objStream.update(_nodCamera, fltOriginX, fltOriginZ)
+		intIdle = 0 if objStream.intBakedNow > 0 else intIdle + 1
+		var intHeld: int = objStream.objPages.get_used_count()
+		var intTotal: int = intHeld + objStream.objPages.get_missing_count()
+		_strStage = "baking tiles: %d of %d (%d%%)" % [intHeld, intTotal, roundi(100.0 * float(intHeld) / maxf(float(intTotal), 1.0))]
+		if intHeld >= intShown + 50:
+			intShown = intHeld
+			print("[NoiseTerrain] surfaces: ", _strStage)
+		await get_tree().process_frame
+	print("[NoiseTerrain] surfaces: tiles done in %d ms, atlases take %.0f MB" % [roundi(float(Time.get_ticks_usec() - intStarted) / 1000.0), objStream.objBaker.get_memory_mb()])
 	_fltTileMs = _time_tiles()
 	print("[NoiseTerrain] surfaces: %.2f ms per tile" % _fltTileMs)
-	_matGround.set_shader_parameter("colour_atlas", _objBaker.get_colour_atlas())
-	_matGround.set_shader_parameter("relief_atlas", _objBaker.get_relief_atlas())
-	_matGround.set_shader_parameter("pack_slopes", not surface.half_float)
 	_nodGround.visible = true
+	_nodPictures.visible = _nodInfo.visible
 	_strStage = ""
 	bolReady = true
 
@@ -80,12 +82,12 @@ func _time_tiles() -> float:
 	texTiny.setup(4, 4, DrawableTexture2D.DRAWABLE_FORMAT_RGBA8, Color.BLACK)
 	texTiny.get_image()
 	var intStarted: int = Time.get_ticks_usec()
-	var intTiles: int = PAGES * PAGES
-	for intSlot: int in intTiles:
-		_objBaker.bake_tile(Vector2i(intSlot % SLOTS, floori(float(intSlot) / float(SLOTS))), 0,
-				Vector2i(intSlot % PAGES, floori(float(intSlot) / float(PAGES))) - Vector2i(4, 4))
+	var dicTiles: Dictionary[Vector3i, int] = objStream.objPages.get_tiles()
+	var vc3PageArray: Array[Vector3i] = dicTiles.keys().slice(0, 64)
+	for vc3Page: Vector3i in vc3PageArray:
+		objStream.objBaker.bake_tile(objStream.objPages.get_slot_position(dicTiles[vc3Page]), vc3Page.x, Vector2i(vc3Page.y, vc3Page.z))
 	texTiny.get_image()
-	return float(Time.get_ticks_usec() - intStarted) / 1000.0 / float(intTiles)
+	return float(Time.get_ticks_usec() - intStarted) / 1000.0 / maxf(float(vc3PageArray.size()), 1.0)
 
 
 func place_sun() -> void:
@@ -110,6 +112,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_matGround.set_shader_parameter("show_levels", _bolLevels)
 		KEY_F3:
 			_nodInfo.visible = not _nodInfo.visible
+			_nodPictures.visible = _nodInfo.visible and bolReady
+		KEY_K: # Shown with the next look at the camera, a tenth of a second later.
+			surface.slant_samples = 1 if surface.slant_samples >= 4 else surface.slant_samples * 2
 		KEY_F:
 			if bolReady:
 				surface.half_float = not surface.half_float
@@ -123,11 +128,30 @@ func _process(fltDelta: float) -> void:
 		sun_height = clampf(sun_height + vc2Sun.y * 20.0 * fltDelta, 2.0, 90.0)
 		place_sun()
 	_nodCamera.position.y = maxf(_nodCamera.position.y, LOWEST)
+	if bolReady:
+		follow_camera()
 	if not _nodInfo.visible:
 		return
+	_nodPictures.show_camera(_nodCamera)
 	var strState: String = _strStage
 	if bolReady:
-		strState = "atlases %.0f MB (%s)   %.2f ms to bake a tile" % [_objBaker.get_memory_mb(), "half float" if surface.half_float else "8 bit", _fltTileMs]
-	_nodInfo.text = "%d fps   drawing %.2f ms on the graphics card\n%s\nsun %d° high\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed\nArrows: sun   G: plain grey   L: tile levels   F: half float or 8 bit   F3: hide or show this" % [
+		var objPages: SurfacePages = objStream.objPages
+		strState = "tiles: %d of %d held   %d needed, %d of them waiting%s   %d baked so far\natlases %.0f MB (%s)   %.2f ms to bake a tile   %.2f ms to choose tiles   %d samples per pixel" % [
+			objPages.get_used_count(), objPages.get_slot_count(), objPages.intWanted, objPages.get_missing_count(),
+			"   %.1f levels coarser to fit" % objPages.fltCoarser if objPages.fltCoarser > 0.0 else "", objPages.intBaked,
+			objStream.objBaker.get_memory_mb(), "half float" if surface.half_float else "8 bit", _fltTileMs, objStream.fltPickMs, surface.slant_samples]
+	_nodInfo.text = "%d fps   drawing %.2f ms on the graphics card   %.0f, %.0f   %.1f m up   %.0f m/s\n%s\nsun %d° high\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   Arrows: sun\nG: plain grey   L: tile levels   K: samples per pixel   F: half float or 8 bit   F3: hide or show all this" % [
 		Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
+		_nodCamera.position.x + fltOriginX, _nodCamera.position.z + fltOriginZ, _nodCamera.position.y, _nodCamera.get("speed"),
 		strState, roundi(sun_height)]
+
+
+## Moves the origin, the ground and the tiles along with the camera.
+func follow_camera() -> void:
+	var vc2Shift: Vector2 = (Vector2(_nodCamera.position.x, _nodCamera.position.z) / ORIGIN_STEP).round() * ORIGIN_STEP
+	if maxf(absf(_nodCamera.position.x), absf(_nodCamera.position.z)) > ORIGIN_STEP:
+		_nodCamera.position -= Vector3(vc2Shift.x, 0.0, vc2Shift.y)
+		fltOriginX += vc2Shift.x
+		fltOriginZ += vc2Shift.y
+	_nodGround.position = Vector3(snappedf(_nodCamera.position.x, GROUND_STEP), 0.0, snappedf(_nodCamera.position.z, GROUND_STEP))
+	objStream.update(_nodCamera, fltOriginX, fltOriginZ)
