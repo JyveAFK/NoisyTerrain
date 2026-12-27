@@ -658,8 +658,11 @@ What the owner's BubbleCity and AWay (TunnelAway) had learned about web builds, 
 
 - **Demo:** touch controls (after BubbleCity's) and a loading screen in Compatibility. The owner prefers a longer start to stutter, so it waits for all land in
   view, gives building 30 ms a frame and draws no 3D meanwhile, then waits for 1.5 s of steady frames (8 s at most). Tested with made-up touches at 844 x 390, not on a phone.
+- **One web export** (without threads, with the owner's yes) in Chromium with software WebGL: colours as on the desktop, no errors, loaded in about 21 s, half of it
+  baking the trees, which are kept for the next start. Dragging did nothing: Godot turns a browser's `pointermove` into real mouse motion for fingers too,
+  and that put the touch controls away. Fixed since, and checked on the desktop with the same events, not in a browser again.
 
 Checked with software rendering: Forward+ pictures the same as before but for the moving water; all 317 cells of a view the same built in steps as in one go; the
 same views in Forward+ and Compatibility side by side, with detailed ground and fields; `no_threads`, `stream` (`--light`, `--nothreads`), `swap`, `frame_rate`,
 `tree_wait`, `view_priority`, `tree_mix`, `tree_ground`, `field`, `kept_cells`, and `bake_cache` in both renderers.
-Not checked: a web export in a browser, a real GPU, phones.
+Not checked: a real GPU, phones, a web export with threads.
