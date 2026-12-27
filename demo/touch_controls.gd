@@ -2,7 +2,7 @@ class_name DemoTouchControls
 extends Control
 ## Buttons on the screen for phones and tablets, after BubbleCity's: a stick under the left thumb, wherever it lands, to fly;
 ## Up, Down and Fast under the right one; a drag anywhere else to look round; and along the right edge what
-## the keys T, M, C and F3 do. They come up once the screen is touched and go when a key or a real mouse is used.
+## the keys T, M, C and F3 do. They come up once the screen is touched and go when a key or a real mouse button is pressed.
 
 @export var camera: Camera3D
 ## The demo's text, which also does what the small buttons ask.
@@ -45,7 +45,7 @@ func _ready() -> void:
 
 ## Pixels in a unit.
 func _unit() -> float:
-	return maxf(minf(size.x, size.y) / 900.0, 0.4)
+	return maxf(minf(size.x, size.y) / 900.0, 0.3) # (Any larger, and they overlap in a low window.)
 
 
 func _place(button: String) -> Vector2:
@@ -75,7 +75,8 @@ func _input(event: InputEvent) -> void:
 			touched = true
 			visible = true
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif event is InputEventKey or (event is InputEventMouse and event.device != InputEvent.DEVICE_ID_EMULATION):
+	elif event is InputEventKey or (event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION):
+		# (Not for a mouse that only moves: in a browser, a finger that drags also counts as one.)
 		if touched:
 			touched = false
 			visible = false

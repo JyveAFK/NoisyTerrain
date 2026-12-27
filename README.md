@@ -383,7 +383,7 @@ Forward+: the options below only act on web builds, or when you pick them.
   without thread support) it switches itself off and builds on the main thread instead,
   spending about `main_thread_budget_ms` per frame, a few rows of a cell at a time. (Until the first big cells are in, 40 ms.)
 - On a touch screen the demo has buttons (`demo/touch_controls.gd`): a stick to fly, Up, Down and Fast, a drag to look round, and buttons for T, M, C and
-  F3. They come up when the screen is touched and go when a key or the mouse is used.
+  F3. They come up when the screen is touched and go when a key or a mouse button is pressed.
 - In Compatibility the demo has a loading screen (`demo/loading_cover.gd`), which stays until all land in view is built and frames are steady: a
   longer start, for smooth flying after it.
 - **Exporting for the web:** turn on Thread Support in the export options if your host sends the cross-origin isolation headers it needs;
