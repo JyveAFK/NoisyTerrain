@@ -5,7 +5,7 @@ var _verts: Dictionary = {} # Cell key -> its vertex positions (read once).
 ## shown cell next to a coarser one, how far its edge points sit from the coarser cell's edge,
 ## before and after the edge stitching the terrain shader does (edge_drop + CUSTOM0 and CUSTOM2).
 ## swap_test.gd does it while cells are being built.
-## Run: godot --headless --path . -s tools/seam_test.gd (add "-- --mesas" for land with cliffs)
+## Run: godot --headless --path . -s tools/seam_test.gd (add "-- --mesas", "-- --canyons" or both for land with cliffs)
 
 
 func _init() -> void:
@@ -18,6 +18,9 @@ func _run() -> void:
 	var at: Vector2 = Vector2(300.0, 300.0)
 	if OS.get_cmdline_user_args().has("--mesas"):
 		terrain.settings.mesa_strength = 1.0
+		at = Vector2(11300.0, 11700.0)
+	if OS.get_cmdline_user_args().has("--canyons"):
+		terrain.settings.canyon_strength = 1.0
 		at = Vector2(11300.0, 11700.0)
 	terrain.trees = false
 	terrain.water = false

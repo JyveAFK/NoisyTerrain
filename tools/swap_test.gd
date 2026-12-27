@@ -5,8 +5,8 @@ extends SceneTree
 ## Then the same while cells are built one at a time, fast enough to outrun them, so that big cells give way piece by
 ## piece (all three styles; jumps are only printed there, as late cells jump further).
 ## Fails (exit code 1) if EASE jumps by more than a tenth of the INSTANT jump, or anything cracks or leaves holes.
-## Run: godot --headless --fixed-fps 60 --path . -s tools/swap_test.gd [-- --speed=120] [--only=built|INSTANT|FADE|EASE] [--mesas]
-## --only: just the first part, or just that style of the second. --mesas: over land with cliffs, where squares are split either way, so easing
+## Run: godot --headless --fixed-fps 60 --path . -s tools/swap_test.gd [-- --speed=120] [--only=built|INSTANT|FADE|EASE] [--mesas] [--canyons]
+## --only: just the first part, or just that style of the second. --mesas, --canyons: over land with cliffs, where squares are split either way, so easing
 ## cells don't end quite on the next shape: up to a quarter is allowed.
 
 const Cover: GDScript = preload("res://tools/cover_check.gd")
@@ -17,6 +17,7 @@ var _arrays: Dictionary = {} # Mesh -> [vertices, moves], read once.
 var _speed: float = 120.0
 var _start: Vector3 = Vector3(600.0, 420.0, 1500.0)
 var _mesas: float = 0.0
+var _canyons: float = 0.0
 
 
 func _init() -> void:
@@ -30,6 +31,9 @@ func _run() -> void:
 		if a == "--mesas": # Over land with cliffs instead.
 			_mesas = 1.0
 			_start = Vector3(11300.0, 420.0, 12300.0)
+		if a == "--canyons": # The same, with or without --mesas.
+			_canyons = 1.0
+			_start = Vector3(11300.0, 420.0, 12300.0)
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	var ok: bool = true
 	var only: String = ""
@@ -39,7 +43,7 @@ func _run() -> void:
 	if only in ["", "built"]:
 		var instant: Dictionary = await _fly(NoiseTerrain.SwapStyle.INSTANT, false)
 		var eased: Dictionary = await _fly(NoiseTerrain.SwapStyle.EASE, false)
-		ok = eased.jump < instant.jump * (0.25 if _mesas > 0.0 else 0.1) and eased.crack < 0.05 and eased.holes == 0 and eased.doubles == 0 and eased.swaps > 0
+		ok = eased.jump < instant.jump * (0.25 if _mesas + _canyons > 0.0 else 0.1) and eased.crack < 0.05 and eased.holes == 0 and eased.doubles == 0 and eased.swaps > 0
 	for style: NoiseTerrain.SwapStyle in [NoiseTerrain.SwapStyle.INSTANT, NoiseTerrain.SwapStyle.FADE, NoiseTerrain.SwapStyle.EASE]:
 		if only in ["", NoiseTerrain.SwapStyle.keys()[style]]:
 			var late: Dictionary = await _fly(style, true)
@@ -53,6 +57,7 @@ func _fly(style: NoiseTerrain.SwapStyle, late: bool) -> Dictionary:
 	var terrain: NoiseTerrain = NoiseTerrain.new()
 	terrain.settings = load("res://demo/terrain_settings.tres")
 	terrain.settings.mesa_strength = _mesas
+	terrain.settings.canyon_strength = _canyons
 	terrain.swap_style = style
 	terrain.trees = late # Without a display no trees are drawn, but cells with trees are never cut in pieces.
 	terrain.tree_grid = 4 # Few, as only the ground is looked at.
