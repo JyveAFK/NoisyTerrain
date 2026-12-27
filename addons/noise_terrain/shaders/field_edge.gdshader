@@ -4,6 +4,7 @@ render_mode cull_disabled;
 // NoiseTerrainFields. COLOR.g is how far up they are (0 to 1), UV is metres along and up.
 // They dissolve with distance, down to the line that fields.gdshaderinc draws on the ground.
 
+#include "colour.gdshaderinc"
 #include "clouds.gdshaderinc"
 #include "tree_fade.gdshaderinc"
 
@@ -34,7 +35,7 @@ void fragment() {
 		float leaves = smoothstep(0.3, 0.7, texture(detail_noise, UV.yx / vec2(1.7, 2.3)).r);
 		float gaps = smoothstep(0.35, 0.65, texture(detail_noise, UV / vec2(5.3, 4.1)).r);
 		// Light on top, dark down in the leaves.
-		colour = hedge_color * mix(0.6, 1.2, COLOR.g) * (0.4 + 0.5 * clumps + 0.5 * leaves + 0.35 * gaps);
+		colour = source_light(hedge_color) * mix(0.6, 1.2, COLOR.g) * (0.4 + 0.5 * clumps + 0.5 * leaves + 0.35 * gaps);
 		// Leaves face every way, so the hedge is not lit like a flat box.
 		vec3 jitter = vec3(leaves - 0.5, gaps - 0.5, clumps - 0.5);
 		NORMAL = normalize(NORMAL + jitter * 0.9);
@@ -51,9 +52,9 @@ void fragment() {
 		float close = 1.0 - smoothstep(0.05, 0.2, pixel); // Too small to see: the average instead.
 		float joint = 1.0 - smoothstep(0.008, 0.025 + pixel, min(to_joint.x, to_joint.y));
 		float shade = mix(0.8, (0.55 + 0.7 * stone_hash(cell)) * (1.0 - 0.6 * joint), close);
-		colour = wall_color * shade * (0.75 + 0.5 * texture(detail_noise, UV / 5.0).r);
+		colour = source_light(wall_color) * shade * (0.75 + 0.5 * texture(detail_noise, UV / 5.0).r);
 	}
-	ALBEDO = colour;
+	ALBEDO = scene_colour(colour);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.1;
 }

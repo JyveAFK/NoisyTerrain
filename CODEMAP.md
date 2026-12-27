@@ -25,6 +25,7 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 | `noise_terrain.gd` | The terrain node, and by far the biggest file. In order: settings, start-up stages, public queries, per frame and floating origin, cell choice, cache and build order, `_resolve()` (what is shown), cell and tree building, materials, tree baking. | Settings, swapping, all shaders except the sky's, impostor baker |
 | `noise_terrain_swap.gd` | How new cells take over from old (`swap_style`): easing shapes, fading, and holding a merge back until it has eased. | Used by the terrain; `terrain.gdshader` and `cell_ease.gdshaderinc` |
 | `noise_terrain_pacer.gd` | Holds `target_fps`: times each frame and decides how many builders may run and how often finished cells are added. | Used by the terrain |
+| `noise_terrain_warmup.gd` | Compatibility only: has every material drawn once during start-up, so that no shader is made in play. | Used by the terrain (`_warm_up()`) |
 | `noise_terrain_kept_cells.gd` | Finished cells held outside the scene, so the same land loads quickly the next time (`kept_cells`). | Used by the terrain; the game holds it |
 | `noise_terrain_settings.gd` | Terrain recipe: noises, curves, lakes, mesas, canyons, climate, overrides, and the `tree_moisture()` / `ground_extra()` hooks. | Cell overrides; used by the terrain |
 | `noise_terrain_cell_override.gd` | Data for one cell replaced by, or added to from, a height map. | Listed in the settings |
@@ -72,6 +73,8 @@ Used by `NoiseTerrain` when its `surface` is set (`_start_surface()`, `_update_s
 
 - `terrain` (ground colours, edge stitching, cloud shadows), `water`, `sky_clouds`.
 - `tree` (models up close), `tree_billboard` (flat card), `tree_impostor` (impostor card).
+- `colour.gdshaderinc`: makes colours come out the same in Compatibility as in Forward+. Every shader here that sets `ALBEDO` from a
+  `source_color` goes through it.
 - `clouds.gdshaderinc`: cloud noise shared by `sky_clouds` and `terrain`.
 - `tree_fade.gdshaderinc`: distance fades, shared by the trees and `terrain`, the shade on the ground under trees (`tree_shade()`), and the
   fake shadows past the real ones (`tree_cast_light()`, `tree_sun_light()`). Mirrored by
@@ -108,6 +111,7 @@ Used by `NoiseTerrain` when its `surface` is set (`_start_surface()`, `_update_s
 | `tree_ground_test.gd` | Hedgerows from `tree_moisture()`, ground colours read from trees, shade under trees, long shadows, how trees shade themselves |
 | `tree_mix_test.gd` | Mixed kinds of tree: shares, heights, the same kind at every level, and trees placed by hand |
 | `bake_cache_test.gd` | Baked trees kept on disk: loaded exactly as baked, baked again after any change (needs a display) |
+| `no_threads_test.gd` | Building without threads: cells made in steps are the same, and keep to their time (headless) |
 | `field_test.gd` | Fields: hedges and walls neither lost nor doubled between cells, on the ground, only where wanted |
 | `mesa_test.gd` | Mesas: off means no change, only in dry land, steps without breaks, squares split the other way (headless) |
 | `canyon_test.gd` | Canyons: off means no change, only lower dry land, dry floors, no breaks, long enough to follow (headless) |
@@ -116,7 +120,7 @@ Used by `NoiseTerrain` when its `surface` is set (`_start_surface()`, `_update_s
 | `surface_bake_test.gd` | Ground surfaces: values baked unchanged, tiles meeting, recipes repeating, bumps the right way up (needs a display) |
 | `impostor_bench.gd`, `impostor_lab_shots.gd`, `surface_shots.gd`, `screenshot.gd` | Shading cost, lab shots, surface shots, demo shots (need a display) |
 
-Only `mesa_test.gd`, `canyon_test.gd`, `kept_cells_test.gd`, `bake_cache_test.gd`, `surface_bake_test.gd`, `surface_pages_test.gd`, `surface_terrain_test.gd`, `field_test.gd`, `tree_mix_test.gd`, `tree_wait_test.gd`, `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
+Only `no_threads_test.gd`, `mesa_test.gd`, `canyon_test.gd`, `kept_cells_test.gd`, `bake_cache_test.gd`, `surface_bake_test.gd`, `surface_pages_test.gd`, `surface_terrain_test.gd`, `field_test.gd`, `tree_mix_test.gd`, `tree_wait_test.gd`, `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
 
 ## Using it in another project
 
@@ -139,6 +143,8 @@ there too.
   `_trim_cache()` in `noise_terrain.gd`, then `stream_test.gd`, `tree_wait_test.gd` and `cache_test.gd`.
 - **Judder while cells load:** `noise_terrain_pacer.gd`, `_pace()`, `_start_jobs()` and `_collect()` in
   `noise_terrain.gd`, then `frame_rate_test.gd`.
+- **Web and Compatibility:** colours in `colour.gdshaderinc` and `noise_terrain_sky.gd` (sun shadows), freezes in `noise_terrain_warmup.gd`, no threads in
+  `_start_jobs()` and `_pause_build()`, then `no_threads_test.gd`.
 - **Cracks between cells:** `_build()`, `_update_edge_drops()` and `terrain.gdshader`, then `seam_test.gd` and `swap_test.gd`.
 - **Ground popping when detail changes:** `noise_terrain_swap.gd` and `_coarser_shapes()` in `noise_terrain.gd`, then `swap_test.gd`.
 - **Tree placement:** `_build()`. **Kinds of tree:** `_list_tree_kinds()` and `_tree_kind_at()`; `plant_trees()` for trees a game places

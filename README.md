@@ -381,14 +381,23 @@ Forward+: the options below only act on web builds, or when you pick them.
   up to 2 samples per pixel, 2 new tiles a frame and layers of 512 pixels (`NoiseTerrainSurface.get_light()`). Off = plain ground.
 - `use_threads`: cells build on worker threads. Where threads are missing (a web export
   without thread support) it switches itself off and builds on the main thread instead,
-  spending at most `main_thread_budget_ms` per frame.
+  spending about `main_thread_budget_ms` per frame, a few rows of a cell at a time. (Until the first big cells are in, 40 ms.)
+- **Exporting for the web:** turn on Thread Support in the export options if your host sends the cross-origin isolation headers it needs;
+  land then arrives much sooner. Leave `Image*.png` and `tools/*` out with the exclude filter: they are not part of the game.
 - The water shader picks the right depth maths for the renderer by itself.
 - The demo camera pulls its near and far planes in on Compatibility, whose depth buffer is
   less precise. Do the same on your own camera (near about 3 m, far about 40 km or less).
   Low over the ground, 3 m cuts off the ground in front of the camera: `demo/fly_camera.gd` brings the
   near plane in to about a third of the height above the ground.
-- Compatibility lights the scene brighter and more saturated than Forward+. Lower the sun
-  energy or the environment exposure for that renderer if you want them closer.
+- Colours come out nearly the same in Compatibility as in Forward+. For that, `NoiseTerrainSky` turns the real shadows of its
+  `sun` off there: Compatibility adds the light of a sun with shadows on top of the finished colours, which makes sunny land
+  far too bright, and draws everything twice. `compatibility_shadows` keeps them. A sun that no `NoiseTerrainSky` knows about needs
+  its shadows turned off by you. The soft shade under trees stays.
+- A shader of your own that uses `fields.gdshaderinc` or `tree_fade.gdshaderinc` gets its colours in light from them. In Compatibility, put
+  `source_light()` round your own `source_color` uniforms and textures and `scene_colour()` round what goes into `ALBEDO`
+  (`colour.gdshaderinc`, which both include). In Forward+ they change nothing.
+- `warm_up_shaders`: Compatibility makes each shader when it is first drawn, which freezes the picture. So every material is drawn once
+  before the world shows, at the end of stage 2 of the start-up.
 - The console prints which renderer, profile and build mode are in use at start-up.
 
 To try it on desktop: `godot --rendering-method gl_compatibility --path .`
@@ -406,6 +415,7 @@ To try it on desktop: `godot --rendering-method gl_compatibility --path .`
 - `tools/tree_ground_test.gd` checks hedgerows from `tree_moisture()`, the ground colours read from trees, the shade under them, their long shadows and how they shade themselves.
 - `tools/tree_mix_test.gd` checks mixed kinds of tree and `plant_trees()`.
 - `tools/field_test.gd` checks fields, hedges and walls.
+- `tools/no_threads_test.gd` checks that cells built in steps without threads are the same, and keep to their time.
 - `tools/bake_cache_test.gd` checks the baked trees kept on disk (needs a display).
 - `tools/tree_coverage.gd` measures tree coverage by distance, to compare density settings.
 - `tools/kept_cells_test.gd` checks `kept_cells`: the same land from memory, whole and with its own materials (one check needs a display).

@@ -52,7 +52,7 @@ void fragment() {
 		if (a < 0.5) {
 			discard;
 		}
-		base = t.rgb;
+		base = source_light(t.rgb);
 	} else {
 		float y = 1.0 - UV.y;
 		float x = abs(UV.x - 0.5) * 2.0;
@@ -61,9 +61,9 @@ void fragment() {
 		if (x > half_width) {
 			discard;
 		}
-		base = mix(foliage_color, foliage_top_color, y);
+		base = mix(source_light(foliage_color), source_light(foliage_top_color), y);
 	}
-	ALBEDO = tree_fade_colour(base * tint, thin);
+	ALBEDO = scene_colour(tree_fade_colour(base * tint, thin));
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.1;
 }

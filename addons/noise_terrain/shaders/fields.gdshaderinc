@@ -2,6 +2,9 @@
 // world position and of the border running through it. Every value is set by NoiseTerrainFields,
 // whose hedges and walls stand on the same borders: keep the maths here in step with that script.
 
+// The colours it gives back are in light: put scene_colour() round what goes into ALBEDO.
+#include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
+
 uniform bool fields_on = false;
 uniform vec2 field_size = vec2(170.0, 115.0); // Metres.
 uniform vec2 field_turn = vec2(1.0, 0.0); // Cosine and sine of how far the rows are turned.
@@ -39,8 +42,8 @@ float field_shift(float row) {
 }
 
 vec3 field_colour(vec2 cell) {
-	vec3 colour = mix(field_color_a, field_color_b, field_hash(cell + 500.0));
-	return mix(colour, field_crop_color, step(1.0 - field_crop_share, field_hash(cell)) * 0.85);
+	vec3 colour = mix(source_light(field_color_a), source_light(field_color_b), field_hash(cell + 500.0));
+	return mix(colour, source_light(field_crop_color), step(1.0 - field_crop_share, field_hash(cell)) * 0.85);
 }
 
 // How far the field across a border shows through at this distance from it: half and half on the
@@ -65,15 +68,15 @@ vec3 field_row_colour(float x, float row, float blend) {
 
 // Colour (rgb) and how much it covers (a) of a border at this distance. pick says what stands on it.
 vec4 field_border(float pick, float away, float pixel) {
-	vec4 line = vec4(field_border_color, field_border_strength);
+	vec4 line = vec4(source_light(field_border_color), field_border_strength);
 	float width = field_border_width;
 	float soft = width * 0.3;
 	if (pick < field_hedge_chance) {
-		line = vec4(field_hedge_color * 0.55, 1.0); // In its own shade.
+		line = vec4(source_light(field_hedge_color) * 0.55, 1.0); // In its own shade.
 		width = field_hedge_width;
 		soft = 0.2;
 	} else if (pick < field_hedge_chance + field_wall_chance) {
-		line = vec4(field_wall_color * 0.8, 1.0);
+		line = vec4(source_light(field_wall_color) * 0.8, 1.0);
 		width = field_wall_width;
 		soft = 0.1;
 	}

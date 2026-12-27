@@ -48,11 +48,11 @@ void fragment() {
 	if (alpha_scissor >= 0.0 && tex.a * albedo_color.a < alpha_scissor) {
 		discard;
 	}
-	vec3 base = albedo_color.rgb * tex.rgb;
+	vec3 base = source_light(albedo_color.rgb) * source_light(tex.rgb);
 	if (use_vertex_color) {
 		base *= COLOR.rgb;
 	}
-	ALBEDO = tree_fade_colour(base * tint, thin);
+	ALBEDO = scene_colour(tree_fade_colour(base * tint, thin));
 	ROUGHNESS = roughness_value;
 	SPECULAR = 0.1;
 	if (!FRONT_FACING) {
