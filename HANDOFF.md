@@ -653,8 +653,11 @@ What the owner's BubbleCity and AWay (TunnelAway) had learned about web builds, 
   once during start-up. Longest frame once land shows, software rendering without a shader cache: 2.2 s before, 0.4 s after. Start-up takes as much longer.
 - **Tree baking** fits its layouts 10 ms a frame (from AWay).
 - **Without threads** `_build()` pauses (`_pause_build()`) when the frame's time is up. On a worker thread it never does. Until the big cells are in it gets 40 ms (AWay).
-- **Not taken:** BubbleCity's lower picture size and no anti-aliasing on the web, touch controls, timing lines in the console; AWay's far lakes
+- **Not taken:** BubbleCity's lower picture size and no anti-aliasing on the web, timing lines in the console; AWay's far lakes
   painted on the ground (no stripes seen here).
+
+- **Demo:** touch controls (after BubbleCity's) and a loading screen in Compatibility. The owner prefers a longer start to stutter, so it waits for all land in
+  view, gives building 30 ms a frame and draws no 3D meanwhile, then waits for 1.5 s of steady frames (8 s at most). Tested with made-up touches at 844 x 390, not on a phone.
 
 Checked with software rendering: Forward+ pictures the same as before but for the moving water; all 317 cells of a view the same built in steps as in one go; the
 same views in Forward+ and Compatibility side by side, with detailed ground and fields; `no_threads`, `stream` (`--light`, `--nothreads`), `swap`, `frame_rate`,

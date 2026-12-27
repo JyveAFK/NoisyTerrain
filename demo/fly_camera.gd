@@ -13,6 +13,9 @@ extends Camera3D
 const COMPATIBILITY_NEAR: float = 3.0
 const NEAR_PER_HEIGHT: float = 0.35
 
+var touch_move: Vector3 = Vector3.ZERO ## Set by DemoTouchControls: how far each way, up to 1.
+var touch_fast: bool = false
+
 var _looking: bool = false
 var _scene_near: float = 0.05 # As set in the scene; the near plane never comes closer than this.
 
@@ -28,8 +31,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
 		_set_looking(not _looking)
 	elif event is InputEventMouseMotion and _looking:
-		rotation.y -= event.relative.x * 0.0025
-		rotation.x = clampf(rotation.x - event.relative.y * 0.0025, -1.5, 1.5)
+		turn(event.relative * 0.0025)
+
+
+## Radians to the right and down.
+func turn(by: Vector2) -> void:
+	rotation.y -= by.x
+	rotation.x = clampf(rotation.x - by.y, -1.5, 1.5)
 
 
 func _set_looking(on: bool) -> void:
@@ -55,8 +63,8 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_D): move.x += 1.0
 	if Input.is_key_pressed(KEY_E): move.y += 1.0
 	if Input.is_key_pressed(KEY_Q): move.y -= 1.0
-	var rate: float = speed * (boost if Input.is_key_pressed(KEY_SHIFT) else 1.0)
-	global_position += global_transform.basis * move.normalized() * rate * delta
+	var rate: float = speed * (boost if touch_fast or Input.is_key_pressed(KEY_SHIFT) else 1.0)
+	global_position += global_transform.basis * (move.normalized() + touch_move).limit_length(1.0) * rate * delta
 	if terrain != null and not terrain.is_loading() or terrain != null and terrain.get_cell_count() > 0:
 		var ground: float = maxf(terrain.get_height(global_position.x, global_position.z), terrain.settings.sea_level)
 		global_position.y = maxf(global_position.y, ground + min_clearance)

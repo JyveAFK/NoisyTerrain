@@ -43,6 +43,7 @@ func _run() -> void:
 		olive.albedo_color = Color(0.45, 0.4, 0.1)
 		dome.material = olive
 		scene.get_node("NoiseTerrain").tree_mesh = dome
+	scene.get_node("LoadingCover").free()
 	root.add_child(scene)
 	var terrain: NoiseTerrain = scene.get_node("NoiseTerrain")
 	var camera: Camera3D = scene.get_node("FlyCamera")

@@ -99,7 +99,22 @@ func _init() -> void:
 	label.camera = camera
 	label.detail = load("res://demo/terrain_surfaces.tres") # Off until T is pressed.
 
-	for node: Node in [terrain, sun, world, sky, camera, layer, label]:
+	# Buttons for touch screens, under the thumbs.
+	var touch: Control = Control.new()
+	touch.name = "Touch"
+	touch.set_script(load("res://demo/touch_controls.gd"))
+	layer.add_child(touch)
+	touch.camera = camera
+	touch.hud = label
+
+	var cover: CanvasLayer = CanvasLayer.new()
+	cover.name = "LoadingCover"
+	cover.set_script(load("res://demo/loading_cover.gd"))
+	root.add_child(cover)
+	cover.terrain = terrain
+	cover.camera = camera
+
+	for node: Node in [terrain, sun, world, sky, camera, layer, label, touch, cover]:
 		node.owner = root
 	var scene: PackedScene = PackedScene.new()
 	print("pack: ", scene.pack(root))

@@ -17,6 +17,7 @@ static var _view: Transform3D = Transform3D.IDENTITY
 static var _shown: Dictionary = {} # The keys that have taken you to see their land once.
 static var _detailed: bool = false
 
+var _letters: int = 0
 var _done: int = 0
 var _total: int = 0
 var _pictures: SurfaceDebug # The debug pictures of the detailed ground, while it is on.
@@ -70,14 +71,19 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
-	if key.keycode == KEY_F3:
+	press(key.keycode)
+
+
+## Does what a key does. The buttons for touch screens use this too.
+func press(key: Key) -> void:
+	if key == KEY_F3:
 		visible = not visible
 		if _pictures != null:
 			_pictures.visible = visible
-	elif key.keycode == KEY_T and terrain != null and terrain.start_stage == 3:
+	elif key == KEY_T and terrain != null and terrain.start_stage == 3:
 		terrain.set_surface(detail if terrain.surface == null else null)
-	elif key.keycode in [KEY_M, KEY_C] and terrain != null and terrain.start_stage == 3:
-		_switch_land(key.keycode)
+	elif key in [KEY_M, KEY_C] and terrain != null and terrain.start_stage == 3:
+		_switch_land(key)
 
 
 ## Shows the debug pictures of the detailed ground, or takes them away once it is off.
@@ -111,10 +117,25 @@ func _process(_delta: float) -> void:
 			stream.fltBakeMs, stream.fltPickMs]
 	elif terrain.surface != null:
 		ground = "detailed ground: starting"
+	var small: int = 0 # The size of the letters on a touch screen, which may have very small pixels. 0 = as usual.
+	if DemoTouchControls.touched:
+		var screen: Vector2 = get_viewport_rect().size
+		small = maxi(12, roundi(minf(screen.x, screen.y) * 0.022))
+	if small != _letters:
+		_letters = small
+		if small > 0:
+			add_theme_font_size_override("font_size", small)
+		else:
+			remove_theme_font_size_override("font_size")
 	var w: Vector3 = terrain.to_world(camera.global_position)
 	var state: String = "ready"
 	if terrain.is_loading():
 		state = "building cells %d / %d (%d%%)" % [_done, _total, floori(100.0 * _done / maxi(_total, 1))]
+	if _pictures != null:
+		_pictures.visible = small == 0 # (The stick is there.)
+	if small > 0: # The rest would run under the buttons.
+		text = "%d fps   %s\nheight %.0f m\ndrag: look round" % [Engine.get_frames_per_second(), state, w.y]
+		return
 	text = "%d fps   drawing %.2f ms on the graphics card   %s\nposition %.0f, %.0f   height %.0f m   speed %.0f m/s\ncells on screen %d   waiting %d   kept %d (%.0f MB)   built %d\nbuilding %d of %d at once (target %s)   late frames %d\n%s\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   T: detailed ground   M: mesas   C: canyons   F3: hide or show this" % [
 		Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), state, w.x, w.z, w.y, camera.speed,
 		terrain.get_cell_count(), terrain.get_pending_count(), terrain.get_cached_count(), terrain.get_cache_mb(), terrain.get_build_count(),
