@@ -7,6 +7,8 @@
 // are kept, so trees thin out gradually by distance instead of per cell, and the trees a
 // coarse cell drops are already faded out before that cell swaps in.
 
+#include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
+
 uniform vec3 lod_center = vec3(0.0); // The point the terrain detail follows (scene space).
 uniform float lod_altitude = 0.0; // Its height above ground x 0.6, as the cell picker uses.
 uniform float density_distance = 200.0; // All trees show inside this; see tree_keep().
@@ -69,8 +71,9 @@ float tree_fade_cover(float thin) {
 	return smoothstep(0.0, 0.6, thin);
 }
 
+// albedo is in light: see colour.gdshaderinc. So is what comes back.
 vec3 tree_fade_colour(vec3 albedo, float thin) {
-	return mix(forest_floor_color, albedo, smoothstep(0.0, 0.85, thin));
+	return mix(source_light(forest_floor_color), albedo, smoothstep(0.0, 0.85, thin));
 }
 
 // Each tree's own shade, to multiply its colour by: the same for its model and its card. roll is
@@ -150,5 +153,5 @@ vec3 tree_shade(float shade, vec3 world, float depth) {
 	}
 	float near = tree_shade_from.y > 0.0 ? smoothstep(tree_shade_from.x, tree_shade_from.y, depth) : 1.0;
 	float far = 1.0 - smoothstep(tree_shade_distance * 0.6, tree_shade_distance, tree_metric(world));
-	return mix(vec3(1.0), tree_shade_color, shade * tree_shade_strength * near * far);
+	return mix(vec3(1.0), source_light(tree_shade_color), shade * tree_shade_strength * near * far);
 }

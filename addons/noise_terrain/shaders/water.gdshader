@@ -3,6 +3,8 @@ render_mode blend_mix, cull_back, depth_draw_never;
 // One flat sheet at sea level that follows the camera. Shallow water is clear and
 // turquoise, deep water dark blue, read from how far the ground is behind the surface.
 
+#include "colour.gdshaderinc"
+
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest, repeat_disable;
 uniform sampler2D wave_normal : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec2 origin_wrap = vec2(0.0);
@@ -35,7 +37,7 @@ void fragment() {
 	float ripple = 0.25 * smoothstep(6000.0, 100.0, length(VERTEX));
 	vec3 n = normalize(vec3((w1.x + w2.x) * ripple, 1.0, (w1.y + w2.y) * ripple));
 
-	ALBEDO = mix(shallow_color, deep_color, sqrt(d));
+	ALBEDO = scene_colour(mix(source_light(shallow_color), source_light(deep_color), sqrt(d)));
 	ALPHA = mix(0.25, 0.97, smoothstep(0.0, 0.5, d));
 	ROUGHNESS = 0.07;
 	SPECULAR = 0.6;

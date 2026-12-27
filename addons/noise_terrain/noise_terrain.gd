@@ -47,7 +47,11 @@ signal stage_started(step: int, total: int, title: String)
 ## (web exports without thread support); cells are then built on the main thread within the budget below.
 @export var use_threads: bool = true
 ## Without threads: milliseconds per frame spent building cells. Lower = smoother, slower to fill in.
+## (The first big cells get more: there is nothing to look at until they are in.)
 @export_range(1.0, 30.0) var main_thread_budget_ms: float = 5.0
+## Compatibility only (web and phones): draw every material once before the world shows. That renderer makes a
+## material's shader when it is first drawn, which would otherwise freeze the picture as land and trees come in.
+@export var warm_up_shaders: bool = true
 
 @export_group("Streaming")
 ## The frame rate to protect while cells build. When frames come late, fewer cells are built at
@@ -248,6 +252,8 @@ class TreeKind:
 enum SwapStyle { INSTANT, FADE, EASE }
 enum TreeDraw { MODELS_THEN_CARDS, MODELS_ONLY, CARDS_ONLY }
 
+signal _build_go_on # Without threads: the half-built cell may go on (see _pause_build()).
+
 const _SHADERS: String = "res://addons/noise_terrain/shaders/"
 const _MAX_EDGE_DROP: int = 8 # Edges are stitched to neighbours up to this many levels coarser.
 const _MAX_SHAPE_DROP: int = 4 # swap_style EASE: a cell can take the whole shape of one this many levels coarser.
@@ -257,6 +263,7 @@ const _EDGE_SPAN: float = 0.875 # Below 1, and exact in a float. terrain.gdshade
 const _ACROSS: Array[Vector3i] = [Vector3i(0, 0, -1), Vector3i(0, 0, 1), Vector3i(0, -1, 0), Vector3i(0, 1, 0)]
 const _MOST_CUTS: int = 4 # A piece is at least a sixteenth of its cell wide.
 const _BARE_LATER: float = 2.0 # Cells too big to have trees wait as if they were this many times further away.
+const _FIRST_BUDGET_MS: float = 40.0 # Without threads: at least this many milliseconds a frame until the first big cells are in.
 const _FINER_LATER: float = 2.0 # The same for cells that only add detail where there are trees, or soon will be.
 
 var _nodes: Dictionary = {} # Vector3i(lod, x, z) -> MeshInstance3D, built and in the scene
@@ -331,6 +338,8 @@ var _surface_change: int = 0 # Counts calls of set_surface(), which may come whi
 var _surface_tiles: int = 4 # Most tiles a frame, as the profile allows.
 var _own_ground: bool = false # terrain_material was made here, so its shader may be swapped.
 var _closing: bool = false
+var _build_until: int = 0 # Without threads: when this frame's building has to stop, in microseconds. 0 = not building.
+var _build_paused: bool = false # A cell is half built, waiting for _build_go_on.
 var _light: bool = false # The profile in use.
 ## The start-up stage under way (1 to 3, as in stage_started; 0 before it starts) and its
 ## name, for a loading screen that connects after it was sent.
@@ -377,10 +386,27 @@ func _ready() -> void:
 	await _start_surface()
 	if water:
 		_make_water()
+	await _warm_up()
 	print("[NoiseTerrain] stage 3/3: streaming cells (smallest cell %.0f m, view %.1f km)" % [
 		settings.cell_size / float(1 << max_lod), view_cells * settings.cell_size / 1000.0])
 	await _begin_stage(3, "Building the world")
 	_started = true
+
+
+## Compatibility: has every material drawn once, so that no shader is made while the world is on screen.
+func _warm_up() -> void:
+	if not warm_up_shaders or not is_compatibility_renderer() or DisplayServer.get_name() == "headless":
+		return
+	var warmup: NoiseTerrainWarmup = NoiseTerrainWarmup.new()
+	warmup.add(terrain_material)
+	if _water_node != null:
+		warmup.add(water_material, false)
+	if _field_material != null:
+		warmup.add(_field_material)
+	if trees:
+		for material: ShaderMaterial in _tree_materials:
+			warmup.add(material, true, true, _tree_stride == 20)
+	await warmup.run(self)
 
 
 ## Tells a loading screen which stage is next, then waits a frame so it is drawn before the
@@ -1126,13 +1152,19 @@ func _start_jobs() -> void:
 		# No threads: build here, most urgent first, until this frame's time budget is spent.
 		if _round_wait > 0:
 			return # Easing off: _collect() counts the frames down.
-		var start: int = Time.get_ticks_usec()
-		while not _queue.is_empty():
-			var key: Vector3i = _queue.pop_back()
-			_running[key] = true
-			_build(key)
-			if float(Time.get_ticks_usec() - start) >= main_thread_budget_ms * 1000.0:
+		# _build() stops when the time is up, and goes on from there in the next frame.
+		var budget: float = main_thread_budget_ms if _outline_built else maxf(main_thread_budget_ms, _FIRST_BUDGET_MS)
+		_build_until = Time.get_ticks_usec() + roundi(budget * 1000.0)
+		while Time.get_ticks_usec() < _build_until:
+			if _build_paused:
+				_build_go_on.emit()
+			elif _queue.is_empty():
 				break
+			else:
+				var key: Vector3i = _queue.pop_back()
+				_running[key] = true
+				_build(key)
+		_build_until = 0
 		return
 	var limit: int = get_builder_count()
 	for i: int in range(_tasks.size() - 1, -1, -1):
@@ -1155,6 +1187,18 @@ func _start_jobs() -> void:
 	# leaves processor time for the game.
 	while _tasks.size() < wanted:
 		_tasks.append(WorkerThreadPool.add_task(_build_waiting, true, "NoiseTerrain cells"))
+
+
+## Without threads: makes _build() wait for the next frame. Call it when _time_is_up().
+func _pause_build() -> void:
+	_build_paused = true
+	await _build_go_on
+	_build_paused = false
+
+
+## True when _build() runs on the main thread and has had this frame's time. Never on a worker thread.
+func _time_is_up() -> bool:
+	return _build_until > 0 and Time.get_ticks_usec() >= _build_until
 
 
 ## One builder, on a worker thread: builds the handed-over cells until there are none left, or
@@ -1389,7 +1433,8 @@ static func forest_cover(s: NoiseTerrainSettings, moist: float, h: float, normal
 			* smoothstep(s.tree_line + 150.0, s.tree_line - 150.0, h) * smoothstep(0.74, 0.88, normal_y)
 
 
-## Runs on a worker thread. Reads settings only; touches nothing in the scene.
+## Runs on a worker thread. Reads settings only; touches nothing in the scene. Without threads it runs on the main
+## one, a few rows at a time (see _start_jobs()); the result is the same.
 func _build(key: Vector3i) -> void:
 	if _closing:
 		return
@@ -1409,6 +1454,8 @@ func _build(key: Vector3i) -> void:
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(gw * gw)
 	for j: int in gw:
+		if _time_is_up():
+			await _pause_build()
 		var wz: float = oz + float(j - 1) * step
 		for i: int in gw:
 			heights[j * gw + i] = s.height(ox + float(i - 1) * step, wz)
@@ -1427,6 +1474,8 @@ func _build(key: Vector3i) -> void:
 	var driest: float = INF
 	var wettest: float = -INF
 	for j: int in vw:
+		if _time_is_up():
+			await _pause_build()
 		var wz: float = oz + float(j) * step
 		for i: int in vw:
 			var g: int = (j + 1) * gw + i + 1
@@ -1471,6 +1520,8 @@ func _build(key: Vector3i) -> void:
 	edge_id.resize(main + 4 * vw)
 	var most_drop: int = mini(key.x, _MAX_EDGE_DROP) # Never coarser than a big cell.
 	for e: int in 4:
+		if _time_is_up():
+			await _pause_build()
 		var along: int = key.y if e < 2 else key.z
 		for k: int in range(1, n):
 			for v: int in [_edge_vertex(e, k, n), main + e * vw + k]: # The point and the skirt point under it.
@@ -1576,6 +1627,8 @@ func _build(key: Vector3i) -> void:
 		# Long shadows come from further off, on the side towards the sun.
 		var away: Vector2 = cast_way * _tree_tallest * 1.3 * _longest_cast(cast_drop) / square if casts else Vector2.ZERO
 		for tj: int in range(-margin - ceili(maxf(away.y, 0.0)), t + margin + ceili(maxf(-away.y, 0.0))):
+			if _time_is_up():
+				await _pause_build()
 			for ti: int in range(-margin - ceili(maxf(away.x, 0.0)), t + margin + ceili(maxf(-away.x, 0.0))):
 				var gx: int = key.y * t + ti
 				var gz: int = key.z * t + tj
@@ -1700,6 +1753,8 @@ func _build(key: Vector3i) -> void:
 					edge_id[main + e * vw + k].y = edge_id[_edge_vertex(e, k, n)].y
 					cast[main + e * vw + k] = cast[_edge_vertex(e, k, n)]
 
+	if _time_is_up():
+		await _pause_build()
 	var edge_mesh: ArrayMesh = null
 	if own_fields != null and key.x >= _field_lod:
 		var edge_arrays: Array = own_fields.build_edges(s, Vector2(ox, oz), size,
@@ -2491,7 +2546,7 @@ func _bake_tree_card(source: Mesh, kind: TreeKind) -> void:
 		return
 	var height_px: int = 256
 	var width_px: int = clampi(roundi(height_px * half * 2.0 / top), 16, 512)
-	var cache_key: String = _bake_cache.key("card", source, {"width": width_px, "height": height_px}) if cache_tree_bakes else ""
+	var cache_key: String = _bake_cache.key("card", source, _bake_settings({"width": width_px, "height": height_px})) if cache_tree_bakes else ""
 	var image: Image = _bake_cache.load_card(cache_key)
 	var from: String = "loaded from the cache,"
 	if image == null:
@@ -2503,6 +2558,35 @@ func _bake_tree_card(source: Mesh, kind: TreeKind) -> void:
 	kind.card_material.set_shader_parameter("card_texture", ImageTexture.create_from_image(image))
 	kind.card_material.set_shader_parameter("use_card_texture", true)
 	print("[NoiseTerrain] tree cards: %s %dx%d from the tree model" % [from, width_px, height_px])
+
+
+## The model to bake cards and impostors from. Compatibility takes a material's vertex colours as they look on a screen, where
+## Forward+ takes them as light, so there they are turned into that first. Otherwise its cards would be too dark.
+static func _bake_model(source: Mesh) -> Mesh:
+	if not is_compatibility_renderer():
+		return source
+	var mesh: ArrayMesh = ArrayMesh.new()
+	for i: int in source.get_surface_count():
+		var arrays: Array = source.surface_get_arrays(i)
+		var material: Material = source.surface_get_material(i)
+		if material == null and source is PrimitiveMesh:
+			material = (source as PrimitiveMesh).material
+		var painted: BaseMaterial3D = material as BaseMaterial3D
+		if painted != null and painted.vertex_color_use_as_albedo and not painted.vertex_color_is_srgb and arrays[Mesh.ARRAY_COLOR] != null:
+			var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			for v: int in colours.size():
+				colours[v] = colours[v].linear_to_srgb()
+			arrays[Mesh.ARRAY_COLOR] = colours
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(i, material)
+	return mesh
+
+
+## What a bake is filed under, besides the tree: these, and that _bake_model() was used, where it changes anything.
+static func _bake_settings(about: Dictionary) -> Dictionary:
+	if is_compatibility_renderer():
+		about.colours = "light"
+	return about
 
 
 ## The side view for _bake_tree_card(), or null if it can't be rendered.
@@ -2525,7 +2609,7 @@ func _render_tree_card(source: Mesh, top: float, width_px: int, height_px: int) 
 	world.environment = env
 	viewport.add_child(world)
 	var model: MeshInstance3D = MeshInstance3D.new()
-	model.mesh = source
+	model.mesh = _bake_model(source)
 	viewport.add_child(model)
 	var camera: Camera3D = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -2580,6 +2664,7 @@ func _bake_tree_impostor(source: Mesh, kind: TreeKind) -> void:
 	if cache_tree_bakes:
 		var bake_settings: Dictionary = {"views": impostor_views, "tile": impostor_tile_size, "slices": impostor_slices,
 			"triangles": impostor_triangles, "collapse": impostor_collapse_empty, "blend": impostor_blend, "normals": impostor_normal_map}
+		bake_settings = _bake_settings(bake_settings)
 		if sunny: # (Only then, so that bakes from before there was such a thing still count.)
 			bake_settings.sun = true
 		cache_key = _bake_cache.key("impostor", source, bake_settings)
@@ -2600,7 +2685,7 @@ func _bake_tree_impostor(source: Mesh, kind: TreeKind) -> void:
 		baker.bake_normals = impostor_normal_map
 		if sunny:
 			baker.sun_shade = kind.sun_shade
-		imp = await baker.bake(source, self)
+		imp = await baker.bake(_bake_model(source), self)
 		if imp == null:
 			print("[NoiseTerrain] tree impostors: bake failed, using the flat card")
 			return

@@ -36,12 +36,19 @@ var bake_normals: bool = true
 ## impostor's crown shades itself like the model's.
 var sun_shade: Array[PackedFloat32Array] = []
 
+## Milliseconds a frame for fitting the layouts, so that baking does not freeze the picture (or a web page).
+## 0 = all at once.
+var work_per_frame: float = 10.0
+
 var _normal_image: Image
 var _sun_image: Image
+var _tree: SceneTree
+var _work_from: int = 0 # When this frame's share of the work began, in microseconds.
 
 
 func bake(mesh: Mesh, host: Node) -> TreeImpostor:
 	var started: int = Time.get_ticks_msec()
+	_tree = host.get_tree()
 	var imp: TreeImpostor = TreeImpostor.new()
 	imp.views = views
 	imp.tile_size = tile_size
@@ -55,8 +62,10 @@ func bake(mesh: Mesh, host: Node) -> TreeImpostor:
 	if image == null:
 		return null
 	progress.emit("fitting layouts", 0, 1)
-	var rows: Dictionary = _silhouettes(image, imp)
-	_fit_layouts(rows, imp)
+	await _next_frame()
+	var rows: Dictionary = await _silhouettes(image, imp)
+	await _fit_layouts(rows, imp)
+	await _next_frame()
 	image.generate_mipmaps()
 	imp.atlas = ImageTexture.create_from_image(image)
 	if _normal_image != null:
@@ -70,6 +79,18 @@ func bake(mesh: Mesh, host: Node) -> TreeImpostor:
 	imp.bake_seconds = float(Time.get_ticks_msec() - started) / 1000.0
 	progress.emit("done", 1, 1)
 	return imp
+
+
+## Waits for the next frame once this one has had its share of the work.
+func _rest() -> void:
+	if work_per_frame > 0.0 and float(Time.get_ticks_usec() - _work_from) > work_per_frame * 1000.0:
+		await _next_frame()
+
+
+func _next_frame() -> void:
+	if work_per_frame > 0.0:
+		await _tree.process_frame
+	_work_from = Time.get_ticks_usec()
 
 
 static func _radius(mesh: Mesh, center: Vector3) -> float:
@@ -206,6 +227,7 @@ func _silhouettes(image: Image, imp: TreeImpostor) -> Dictionary:
 	imp.opaque.resize(g * g)
 	for j: int in g:
 		for i: int in g:
+			await _rest()
 			var mn: PackedInt32Array = PackedInt32Array()
 			var mx: PackedInt32Array = PackedInt32Array()
 			mn.resize(a)
@@ -242,6 +264,7 @@ func _fit_layouts(rows: Dictionary, imp: TreeImpostor) -> void:
 	for j: int in g:
 		progress.emit("fitting layouts", j * g, g * g)
 		for i: int in g:
+			await _rest()
 			var mn: PackedInt32Array = PackedInt32Array()
 			var mx: PackedInt32Array = PackedInt32Array()
 			mn.resize(a)

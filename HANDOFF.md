@@ -137,7 +137,7 @@ Not checked: performance on web or low-end hardware.
 - Ground cells swap in one step by default (visible on the ground; trees fade). `swap_style` can smooth it.
 - Water is one level, so lakes only form on low ground.
 - Some lake banks are very steep where a lake cuts into a dune or hill (smooth, not jagged).
-- Compatibility lights the scene brighter and more saturated; pale sand can blow out. Cause not pinned down.
+- Compatibility lights the scene brighter and more saturated; pale sand can blow out. Solved on 27 Dec 2026, see "Web: colours and freezes".
 - Clouds are a ceiling only: no flying through them.
 - No collision (`get_height(x, z)` is available).
 
@@ -640,3 +640,23 @@ The second landform the owner asked for, cut through the mesas. Off by default (
 
 Checked with software rendering: `canyon_test.gd`; `seam` and `swap` (INSTANT, FADE and EASE) with canyons, some with mesas as well; `mesa_test.gd`; the pictures. Heights at 250,000
 places are the same as before with both off. Not checked: a real GPU, LIGHT and the web with canyons.
+
+## Web: colours and freezes (27 Dec 2026)
+
+What the owner's BubbleCity and AWay (TunnelAway) had learned about web builds, as far as it fits here.
+
+- **Too bright and harsh in Compatibility**, two causes. (1) A sun with shadows is drawn there in a second pass, which is tonemapped, turned into sRGB and
+  only then added to the picture (`scene.glsl`, `USE_ADDITIVE_LIGHTING`), so sunny land blows out. Without shadows the sun is part of the first pass
+  and comes out right, so `NoiseTerrainSky` turns them off there. Lamps with shadows have the same trouble. (2) The shaders did their sums
+  on sRGB values there. `colour.gdshaderinc` (from BubbleCity) turns colours into light first and back at the end. Baked trees needed it too: `_bake_model()`.
+- **Freezes as land comes in** were shaders being made at first drawing. `NoiseTerrainWarmup` (after BubbleCity's `city_warmup.gd`) draws each material
+  once during start-up. Longest frame once land shows, software rendering without a shader cache: 2.2 s before, 0.4 s after. Start-up takes as much longer.
+- **Tree baking** fits its layouts 10 ms a frame (from AWay).
+- **Without threads** `_build()` pauses (`_pause_build()`) when the frame's time is up. On a worker thread it never does. Until the big cells are in it gets 40 ms (AWay).
+- **Not taken:** BubbleCity's lower picture size and no anti-aliasing on the web, touch controls, timing lines in the console; AWay's far lakes
+  painted on the ground (no stripes seen here).
+
+Checked with software rendering: Forward+ pictures the same as before but for the moving water; all 317 cells of a view the same built in steps as in one go; the
+same views in Forward+ and Compatibility side by side, with detailed ground and fields; `no_threads`, `stream` (`--light`, `--nothreads`), `swap`, `frame_rate`,
+`tree_wait`, `view_priority`, `tree_mix`, `tree_ground`, `field`, `kept_cells`, and `bake_cache` in both renderers.
+Not checked: a web export in a browser, a real GPU, phones.

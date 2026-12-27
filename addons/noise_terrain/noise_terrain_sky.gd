@@ -13,6 +13,10 @@ extends Node
 @export var sun: DirectionalLight3D
 ## Your WorldEnvironment node. Only its cloud sky material is touched, and only the cloud values below.
 @export var world_environment: WorldEnvironment
+## Compatibility (web and phones): keep the sun's real shadows. Off by default there: that renderer draws a sun with shadows
+## in a second pass and adds it on top of the finished colours, which makes sunny land far too bright and
+## costs a second drawing of everything. Forward+ always keeps the shadows as set on the sun.
+@export var compatibility_shadows: bool = false
 
 @export_group("Clouds")
 ## Turn the whole cloud layer off (no clouds in the sky, no shadows on the ground),
@@ -78,6 +82,9 @@ var _warned: bool = false
 
 
 func _ready() -> void:
+	if sun != null and sun.shadow_enabled and not compatibility_shadows and NoiseTerrain.is_compatibility_renderer():
+		sun.shadow_enabled = false
+		print("[NoiseTerrainSky] Compatibility renderer: the sun's real shadows are off, so that its light comes out right (compatibility_shadows)")
 	if terrain != null:
 		terrain.origin_shifted.connect(func(_offset: Vector3) -> void: _dirty = true)
 

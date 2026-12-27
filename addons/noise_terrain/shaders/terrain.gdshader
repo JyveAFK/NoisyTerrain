@@ -5,6 +5,7 @@ shader_type spatial;
 // Where there is forest, the ground gets a darker forest-floor tint at every distance, and
 // takes on the canopy colour as the trees thin out with distance (see tree_fade.gdshaderinc).
 
+#include "colour.gdshaderinc"
 #include "clouds.gdshaderinc"
 #include "tree_fade.gdshaderinc"
 #include "cell_ease.gdshaderinc"
@@ -184,15 +185,11 @@ void fragment() {
 	float moist = COLOR.r + (n_big - 0.5) * 0.12;
 	float forest = COLOR.g;
 
-	vec3 sand = mix(desert_color_a, desert_color_b, n_big);
-	vec3 grass = mix(grass_dry_color, grass_lush_color, smoothstep(0.4, 0.75, moist)) * (0.8 + 0.4 * n_mid);
+	vec3 sand = mix(source_light(desert_color_a), source_light(desert_color_b), n_big);
+	vec3 grass = mix(source_light(grass_dry_color), source_light(grass_lush_color), smoothstep(0.4, 0.75, moist)) * (0.8 + 0.4 * n_mid);
 	vec3 colour = mix(sand, grass, smoothstep(0.34, 0.46, moist));
 #ifdef SURFACE_DETAIL
 	float detail_light = dot(detail.rgb, vec3(0.2126, 0.7152, 0.0722)) / SURFACE_GREY;
-	if (OUTPUT_IS_SRGB) { // The Compatibility renderer: all colours here are sRGB.
-		detail.rgb = surface_to_srgb(detail.rgb);
-		detail_light = pow(detail_light, 1.0 / 2.2);
-	}
 	colour = mix(colour, mix(colour * detail_light, detail.rgb, detail.a), detailed);
 	float relief_shown = detailed; // Farmland, beach and snow bury the stones.
 	if (fields_on) {
@@ -206,24 +203,24 @@ void fragment() {
 	}
 	// Forest: the same weighting the trees are placed with, so tint and trees match.
 	float trees_here = pow(clamp(forest, 0.0, 1.0), 0.6);
-	colour = mix(colour, forest_floor_color * (0.75 + 0.5 * n_mid), trees_here * forest_floor_strength);
+	colour = mix(colour, source_light(forest_floor_color) * (0.75 + 0.5 * n_mid), trees_here * forest_floor_strength);
 	float canopy = trees_here * (1.0 - tree_drawn_share(tree_metric(world_pos)));
-	colour = mix(colour, forest_color * (0.7 + 0.6 * n_mid), canopy * 0.9);
-	colour = mix(colour, beach_color, smoothstep(sea_level + 6.0, sea_level + 1.5, h + (n_mid - 0.5) * 3.0));
+	colour = mix(colour, source_light(forest_color) * (0.7 + 0.6 * n_mid), canopy * 0.9);
+	colour = mix(colour, source_light(beach_color), smoothstep(sea_level + 6.0, sea_level + 1.5, h + (n_mid - 0.5) * 3.0));
 
 #ifdef SURFACE_DETAIL
 	relief_shown *= 1.0 - 0.8 * smoothstep(sea_level + 6.0, sea_level + 1.5, h + (n_mid - 0.5) * 3.0);
 #endif
 
-	vec3 rock = mix(rock_dry_color, rock_color, smoothstep(0.3, 0.5, moist)) * (0.65 + 0.7 * n_fine * n_mid * 2.0);
+	vec3 rock = mix(source_light(rock_dry_color), source_light(rock_color), smoothstep(0.3, 0.5, moist)) * (0.65 + 0.7 * n_fine * n_mid * 2.0);
 	colour = mix(colour, rock, smoothstep(0.2, 0.38, slope + (n_mid - 0.5) * 0.14));
 
 	float snow = smoothstep(snow_line - 200.0, snow_line + 200.0, h + (n_big - 0.5) * 500.0) * smoothstep(0.55, 0.3, slope + (n_mid - 0.5) * 0.2);
-	colour = mix(colour, snow_color, snow);
+	colour = mix(colour, source_light(snow_color), snow);
 	colour *= tree_shade(under_trees, world_pos, -VERTEX.z);
 	colour *= mix(1.0, 0.55, smoothstep(sea_level, sea_level - 5.0, h)); // Wet ground under water.
 
-	ALBEDO = colour;
+	ALBEDO = scene_colour(colour);
 	ROUGHNESS = mix(0.95, 0.55, snow);
 	SPECULAR = 0.2;
 #ifdef SURFACE_DETAIL
