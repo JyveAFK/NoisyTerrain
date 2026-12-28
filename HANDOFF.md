@@ -669,12 +669,12 @@ same views in Forward+ and Compatibility side by side, with detailed ground and 
 `tree_wait`, `view_priority`, `tree_mix`, `tree_ground`, `field`, `kept_cells`, and `bake_cache` in both renderers.
 Not checked: a real GPU, phones, a web export with threads.
 
-## Trial: noise in the impostor bake (28 Dec 2026)
+## Colour patches in the woods, and noise in the impostor bake (28 Dec 2026)
 
-The owner asked whether Perlin noise in the bake helps. On a branch of its own, everything off by default; with it off the baked atlases are byte for byte
-those of `main`. The noise lies in the tree's own space, so all views agree on it and any model works.
+The owner asked whether Perlin noise in the bake helps. Tried, and taken out again: it did not, and the owner did not want it on their own trees.
+The code is in commit 877ac3b.
 
-`impostor_noise_shots.gd`, mean difference from the real tree (128 px tiles, colour noise 0.35, normal noise 0.6):
+Mean difference from the real tree (128 px tiles, colour noise 0.35, normal noise 0.6):
 
 | Tree | Height | Plain | Colour | Normals | Both |
 | --- | --- | --- | --- | --- | --- |
@@ -686,6 +686,7 @@ those of `main`. The noise lies in the tree's own space, so all views agree on i
 - The built-in trees are smooth, so noise only takes their impostors further from the models. On textured models it can hardly be seen.
 - Impostors take over at about 500 m, where a 16 m tree is some 22 px tall: the noise is averaged away.
 - `tree_patches` (noise by where a tree stands, on models and impostors alike) does show in the woods, and stays put when the origin moves.
+  Off by default. On three textured models from Poly Haven, model and impostor changed by the same amount in four places.
 - **Found on the way, not changed here:** small impostors have dark rims. `generate_mipmaps()` averages the premultiplied atlas in sRGB, which darkens it
   wherever leaves meet gaps. Averaging in light instead, as a rough test, took the broadleaf at 22 px from 3.71% to 2.68%, and slightly worsened 100 px and up,
   because that test rounded to 8 bits on the way. A proper fix needs more precision, and a higher `VERSION` in `tree_bake_cache.gd`.

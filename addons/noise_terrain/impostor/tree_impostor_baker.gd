@@ -35,13 +35,6 @@ var bake_normals: bool = true
 ## The numbers of TreeSunShade for this mesh. Given these, an atlas of them is baked too, so that the
 ## impostor's crown shades itself like the model's.
 var sun_shade: Array[PackedFloat32Array] = []
-## Trial: Perlin noise worked into the baked colours: 0.3 = up to 30% lighter or darker. 0 = none. It lies in the
-## tree's own space, so all views agree on it, and it needs nothing from the model.
-var colour_noise: float = 0.0
-## Trial: the same for the baked normals, which roughens the light instead. Needs bake_normals.
-var normal_noise: float = 0.0
-## The size of the noise's lumps, as a share of the tree's height.
-var noise_size: float = 0.06
 
 ## Milliseconds a frame for fitting the layouts, so that baking does not freeze the picture (or a web page).
 ## 0 = all at once.
@@ -165,43 +158,14 @@ func _render_atlas(mesh: Mesh, host: Node, imp: TreeImpostor) -> Image:
 	ports[0].add_child(model)
 	var image: Image = await _render_views(ports, cameras, imp, "rendering views")
 	if image != null and bake_normals:
-		_set_pass_materials(model, mesh, "impostor_normal_bake", {"normal_noise": normal_noise, "noise_scale": _noise_scale(imp)})
+		_set_pass_materials(model, mesh, "impostor_normal_bake")
 		_normal_image = await _render_views(ports, cameras, imp, "rendering normals")
-	if image != null and colour_noise > 0.0:
-		_set_pass_materials(model, mesh, "impostor_noise_bake", {"noise_scale": _noise_scale(imp)})
-		var noise: Image = await _render_views(ports, cameras, imp, "rendering noise")
-		if noise != null:
-			image = await _add_noise(image, noise)
 	if image != null and not sun_shade.is_empty():
 		model.mesh = TreeSunShade.add_to(mesh, sun_shade)
 		_set_pass_materials(model, mesh, "impostor_sun_bake")
 		_sun_image = await _render_views(ports, cameras, imp, "rendering shade")
 	holder.queue_free()
 	return image
-
-
-func _noise_scale(imp: TreeImpostor) -> float:
-	return 1.0 / maxf(noise_size * imp.height, 0.0001)
-
-
-## Makes the colours lighter and darker by the noise. Both images are premultiplied, and in sRGB.
-func _add_noise(image: Image, noise: Image) -> Image:
-	var colours: PackedByteArray = image.get_data()
-	var amounts: PackedByteArray = noise.get_data()
-	var gains: PackedFloat32Array = PackedFloat32Array()
-	for i: int in 256:
-		var value: float = Color(float(i) / 255.0, 0.0, 0.0).srgb_to_linear().r * 2.0 - 1.0
-		gains.append(pow(maxf(1.0 + value * colour_noise, 0.0), 1.0 / 2.4)) # (Light to sRGB, near enough.)
-	for i: int in range(0, colours.size(), 4):
-		var alpha: int = mini(colours[i + 3], amounts[i + 3])
-		if alpha == 0:
-			continue
-		var gain: float = gains[mini(roundi(float(amounts[i]) * 255.0 / float(amounts[i + 3])), 255)]
-		for channel: int in 3:
-			colours[i + channel] = mini(roundi(float(colours[i + channel]) * gain), 255)
-		if i % 4096 == 0:
-			await _rest()
-	return Image.create_from_data(image.get_width(), image.get_height(), false, Image.FORMAT_RGBA8, colours)
 
 
 ## Every view into one atlas, a row of views at a time (one viewport per column).
@@ -229,15 +193,13 @@ func _render_views(ports: Array[SubViewport], cameras: Array[Camera3D], imp: Tre
 
 
 ## Swaps every surface to the shaders of another pass, keeping its face culling and any alpha cut-out.
-static func _set_pass_materials(model: MeshInstance3D, mesh: Mesh, shaders: String, values: Dictionary = {}) -> void:
+static func _set_pass_materials(model: MeshInstance3D, mesh: Mesh, shaders: String) -> void:
 	var back: Shader = load("res://addons/noise_terrain/impostor/%s_back.gdshader" % shaders)
 	var both: Shader = load("res://addons/noise_terrain/impostor/%s_disabled.gdshader" % shaders)
 	for s: int in mesh.get_surface_count():
 		var src: Material = mesh.surface_get_material(s)
 		var m: ShaderMaterial = ShaderMaterial.new()
 		m.shader = back
-		for title: String in values:
-			m.set_shader_parameter(title, values[title])
 		if src is BaseMaterial3D:
 			var b: BaseMaterial3D = src as BaseMaterial3D
 			if b.cull_mode == BaseMaterial3D.CULL_DISABLED:

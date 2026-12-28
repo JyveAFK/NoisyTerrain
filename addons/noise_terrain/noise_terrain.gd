@@ -224,12 +224,6 @@ signal stage_started(step: int, total: int, title: String)
 ## Bake a normal map with the impostor so distant trees are lit leaf by leaf, like the models,
 ## instead of as one flat card. Doubles the atlas memory and adds three texture reads.
 @export var impostor_normal_map: bool = true
-## Trial: Perlin noise worked into the baked colours. 0.3 = up to 30% lighter or darker. 0 = none.
-@export_range(0.0, 1.0) var impostor_colour_noise: float = 0.0
-## Trial: Perlin noise in the baked normals, so the light on the leaves is rougher. Needs impostor_normal_map. 0 = none.
-@export_range(0.0, 2.0) var impostor_normal_noise: float = 0.0
-## The size of that noise's lumps, as a share of the tree's height.
-@export_range(0.01, 0.5) var impostor_noise_size: float = 0.06
 
 @export_group("Materials")
 @export var terrain_material: ShaderMaterial
@@ -2682,8 +2676,6 @@ func _bake_tree_impostor(source: Mesh, kind: TreeKind) -> void:
 		bake_settings = _bake_settings(bake_settings)
 		if sunny: # (Only then, so that bakes from before there was such a thing still count.)
 			bake_settings.sun = true
-		if impostor_colour_noise > 0.0 or impostor_normal_noise > 0.0:
-			bake_settings.noise = [impostor_colour_noise, impostor_normal_noise, impostor_noise_size]
 		cache_key = _bake_cache.key("impostor", source, bake_settings)
 		if cache_key.is_empty():
 			print("[NoiseTerrain] tree cache: this tree has a material that can't be checked for changes, so it is baked at every start")
@@ -2700,9 +2692,6 @@ func _bake_tree_impostor(source: Mesh, kind: TreeKind) -> void:
 		baker.collapse_empty = impostor_collapse_empty
 		baker.blend_padding = impostor_blend
 		baker.bake_normals = impostor_normal_map
-		baker.colour_noise = impostor_colour_noise
-		baker.normal_noise = impostor_normal_noise
-		baker.noise_size = impostor_noise_size
 		if sunny:
 			baker.sun_shade = kind.sun_shade
 		imp = await baker.bake(_bake_model(source), self)

@@ -1,5 +1,4 @@
-// Smooth (Perlin) noise for trees, about -1 to 1 and 0 on average. For the bake noise of TreeImpostorBaker
-// and the colour patches of tree_fade.gdshaderinc.
+// Smooth (Perlin) noise for trees, about -1 to 1 and 0 on average. For the colour patches of tree_fade.gdshaderinc.
 
 vec3 tree_noise_slope(vec3 cell) {
 	uvec3 q = uvec3(ivec3(cell)) * uvec3(1597334673u, 3812015801u, 2798796415u);
