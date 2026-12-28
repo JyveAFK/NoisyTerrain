@@ -660,7 +660,9 @@ What the owner's BubbleCity and AWay (TunnelAway) had learned about web builds, 
   view, gives building 30 ms a frame and draws no 3D meanwhile, then waits for 1.5 s of steady frames (8 s at most). Tested with made-up touches at 844 x 390, not on a phone.
 - **One web export** (without threads, with the owner's yes) in Chromium with software WebGL: colours as on the desktop, no errors, loaded in about 21 s, half of it
   baking the trees, which are kept for the next start. Dragging did nothing: Godot turns a browser's `pointermove` into real mouse motion for fingers too,
-  and that put the touch controls away. Fixed since, and checked on the desktop with the same events, not in a browser again.
+  and that put the touch controls away. Fixed, and seen working in a second export.
+- **Two fingers in a browser** (from BubbleCity): a drag event's `relative` may be measured from the other finger there (Godot 4.8), which spun the view when
+  flying and looking round together. The touch controls keep each finger's last place themselves. Don't use `relative` of touch drags.
 
 Checked with software rendering: Forward+ pictures the same as before but for the moving water; all 317 cells of a view the same built in steps as in one go; the
 same views in Forward+ and Compatibility side by side, with detailed ground and fields; `no_threads`, `stream` (`--light`, `--nothreads`), `swap`, `frame_rate`,

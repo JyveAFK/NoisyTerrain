@@ -31,6 +31,9 @@ const TAPPED: Dictionary[String, Key] = {"Detail": KEY_T, "Mesas": KEY_M, "Canyo
 static var touched: bool = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 
 var _fingers: Dictionary[int, String] = {} # Finger -> "stick", "look" or a button's name.
+# Where each finger was last. A drag event's own "relative" is wrong in a browser with two fingers down: Godot 4.8 may
+# measure it from the other finger (DisplayServerWeb::_touch_callback), which spins the view. Found in BubbleCity.
+var _finger_at: Dictionary[int, Vector2] = {}
 var _base: Vector2 = Vector2.ZERO # The stick's middle, and how far it is pushed (length 0 to 1).
 var _push: Vector2 = Vector2.ZERO
 
@@ -91,7 +94,7 @@ func _input(event: InputEvent) -> void:
 			_finger_up(touch.index)
 	elif event is InputEventScreenDrag:
 		var drag: InputEventScreenDrag = event as InputEventScreenDrag
-		_finger_moved(drag.index, drag.position, drag.relative)
+		_finger_moved(drag.index, drag.position)
 
 
 func _finger_down(finger: int, at: Vector2) -> void:
@@ -103,6 +106,7 @@ func _finger_down(finger: int, at: Vector2) -> void:
 			_base = at
 			_push = Vector2.ZERO
 	_fingers[finger] = what
+	_finger_at[finger] = at
 	_steer()
 	if TAPPED.has(what):
 		hud.press(TAPPED[what])
@@ -112,11 +116,14 @@ func _finger_up(finger: int) -> void:
 	if _fingers.get(finger, "") == "stick":
 		_rest_stick()
 	_fingers.erase(finger)
+	_finger_at.erase(finger)
 	_steer()
 
 
-func _finger_moved(finger: int, at: Vector2, moved: Vector2) -> void:
+func _finger_moved(finger: int, at: Vector2) -> void:
 	var what: String = _fingers.get(finger, "")
+	var moved: Vector2 = at - _finger_at.get(finger, at)
+	_finger_at[finger] = at
 	if what == "stick":
 		_push = ((at - _base) / (STICK * _unit())).limit_length(1.0)
 		_steer()
@@ -145,6 +152,7 @@ func _rest_stick() -> void:
 
 func _let_go() -> void:
 	_fingers.clear()
+	_finger_at.clear()
 	_rest_stick()
 	_steer()
 
