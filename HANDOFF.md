@@ -668,3 +668,26 @@ Checked with software rendering: Forward+ pictures the same as before but for th
 same views in Forward+ and Compatibility side by side, with detailed ground and fields; `no_threads`, `stream` (`--light`, `--nothreads`), `swap`, `frame_rate`,
 `tree_wait`, `view_priority`, `tree_mix`, `tree_ground`, `field`, `kept_cells`, and `bake_cache` in both renderers.
 Not checked: a real GPU, phones, a web export with threads.
+
+## Trial: noise in the impostor bake (28 Dec 2026)
+
+The owner asked whether Perlin noise in the bake helps. On a branch of its own, everything off by default; with it off the baked atlases are byte for byte
+those of `main`. The noise lies in the tree's own space, so all views agree on it and any model works.
+
+`impostor_noise_shots.gd`, mean difference from the real tree (128 px tiles, colour noise 0.35, normal noise 0.6):
+
+| Tree | Height | Plain | Colour | Normals | Both |
+| --- | --- | --- | --- | --- | --- |
+| Broadleaf | 300 px | 2.06% | 2.37% | 2.70% | 2.93% |
+| Broadleaf | 22 px | 3.71% | 3.73% | 3.86% | 3.87% |
+| Jacaranda (Poly Haven, cut to 88,000 triangles) | 300 px | 9.86% | 9.86% | 9.90% | 9.91% |
+| Jacaranda | 22 px | 7.74% | 7.69% | 7.74% | 7.70% |
+
+- The built-in trees are smooth, so noise only takes their impostors further from the models. On textured models it can hardly be seen.
+- Impostors take over at about 500 m, where a 16 m tree is some 22 px tall: the noise is averaged away.
+- `tree_patches` (noise by where a tree stands, on models and impostors alike) does show in the woods, and stays put when the origin moves.
+- **Found on the way, not changed here:** small impostors have dark rims. `generate_mipmaps()` averages the premultiplied atlas in sRGB, which darkens it
+  wherever leaves meet gaps. Averaging in light instead, as a rough test, took the broadleaf at 22 px from 3.71% to 2.68%, and slightly worsened 100 px and up,
+  because that test rounded to 8 bits on the way. A proper fix needs more precision, and a higher `VERSION` in `tree_bake_cache.gd`.
+
+Checked on Godot 4.8 with software rendering: `bake_cache_test`, `tree_mix_test`, `tree_ground_test`. Not checked: a real GPU, motion, a web export.

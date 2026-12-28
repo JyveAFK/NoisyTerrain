@@ -232,6 +232,8 @@ Settings on `NoiseTerrain`:
 - `tree_grow_rate` (default 0.25): how much distant trees grow to make up for being fewer.
 - `tree_variety` (default 1): how much trees differ in colour, near and far alike. 0 = only a little lighter or
   darker; 1 = from dark to light and from yellowish to bluish green.
+- **Trial:** `tree_patches` (default 0 = off) and `tree_patch_size` (default 250 m): broad patches of darker, lighter, yellower and bluer
+  trees across the woods, the same on models and impostors.
 - `forest_floor_color`: ground under trees, and the colour fading trees start from. Left fully
   transparent (the default), it is read from the tree in use, your own `tree_mesh` included:
   darker green under green trees, brown soil under bare or brown ones. The distant canopy colour
@@ -338,6 +340,7 @@ Settings on `NoiseTerrain` (Tree impostors group):
   zero-area triangles, which the GPU drops before shading.
 - `impostor_blend`: blend the three nearest views (smooth turning, three texture reads).
 - `impostor_normal_map`: bake a normal map with the impostor so distant trees are lit leaf by leaf like the models, not as one flat card (on by default; doubles the atlas memory and adds three texture reads). The lab has the same toggle.
+- **Trial, off by default:** `impostor_colour_noise` (try 0.35), `impostor_normal_noise` (try 0.6) and `impostor_noise_size` work Perlin noise into the bake.
 
 The bake needs a display (about 1 to 3 s); headless runs keep the flat card.
 

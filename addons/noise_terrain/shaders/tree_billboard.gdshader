@@ -25,7 +25,7 @@ void vertex() {
 	float m = tree_metric(base);
 	thin = tree_thin(m, INSTANCE_CUSTOM.x) * tree_fresh(INSTANCE_CUSTOM.x);
 	share = tree_model_share(m);
-	tint = tree_tint(INSTANCE_CUSTOM.y);
+	tint = tree_tint(INSTANCE_CUSTOM.y) * tree_patch(base);
 	if (thin <= 0.0 || share >= 1.0) {
 		VERTEX = base; // Hidden: collapse to a point so nothing is drawn.
 	} else {

@@ -41,6 +41,8 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
   `impostor_normal_bake*` shaders for the normal map.
 - `tree_sun_shade.gd` (`TreeSunShade`) works out with rays how a tree shades itself, as three numbers for each point; the baker draws them
   into an atlas with the `impostor_sun_bake*` shaders.
+- `tree_noise.gdshaderinc`: Perlin noise for two trials, both off by default: noise in the bake (`impostor_noise_bake*` shaders, `_add_noise()` in the
+  baker) and patches of colour across the woods (`tree_patch()` in `tree_fade.gdshaderinc`).
 - `tree_impostor.gd` is the baked result: it makes the card mesh and fills in the material.
 - `tree_bake_cache.gd` (`TreeBakeCache`) keeps baked cards and impostors in `user://noise_terrain_cache`, filed under a hash of the tree and
   the bake settings. Raise its `VERSION` after changing how trees are baked.
@@ -120,6 +122,7 @@ Used by `NoiseTerrain` when its `surface` is set (`_start_surface()`, `_update_s
 | `surface_pages_test.gd` | Ground tiles: no holes in flight, right lookup, nothing baked twice or moved by an origin shift (headless) |
 | `surface_terrain_test.gd` | Detailed ground on hills: tiles know the land, the tiles that are seen get asked for, no holes in flight (headless) |
 | `surface_bake_test.gd` | Ground surfaces: values baked unchanged, tiles meeting, recipes repeating, bumps the right way up (needs a display) |
+| `impostor_noise_shots.gd` | Impostors with and without noise in the bake beside the real tree, and how far each is from it; takes your own models (needs a display) |
 | `impostor_bench.gd`, `impostor_lab_shots.gd`, `surface_shots.gd`, `screenshot.gd` | Shading cost, lab shots, surface shots, demo shots (need a display) |
 
 Only `no_threads_test.gd`, `mesa_test.gd`, `canyon_test.gd`, `kept_cells_test.gd`, `bake_cache_test.gd`, `surface_bake_test.gd`, `surface_pages_test.gd`, `surface_terrain_test.gd`, `field_test.gd`, `tree_mix_test.gd`, `tree_wait_test.gd`, `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.

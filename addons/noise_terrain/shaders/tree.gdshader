@@ -27,7 +27,7 @@ void vertex() {
 	thin = tree_thin(m, INSTANCE_CUSTOM.x) * tree_fresh(INSTANCE_CUSTOM.x);
 	share = tree_model_share(m);
 	sunlit = 1.0;
-	tint = tree_tint(INSTANCE_CUSTOM.y);
+	tint = tree_tint(INSTANCE_CUSTOM.y) * tree_patch(base);
 	if (thin <= 0.0 || share <= 0.0) {
 		VERTEX = vec3(0.0); // Hidden: collapse to a point so nothing is drawn.
 	} else {

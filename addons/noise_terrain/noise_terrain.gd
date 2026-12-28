@@ -147,6 +147,10 @@ signal stage_started(step: int, total: int, title: String)
 		if not _tree_fade.is_empty():
 			for m: ShaderMaterial in _fade_materials():
 				m.set_shader_parameter("tree_variety", tree_variety)
+## Trial: broad patches of darker, lighter, yellower and bluer trees across the woods, near and far alike. 0 = none.
+@export_range(0.0, 1.0) var tree_patches: float = 0.0
+## Metres across a patch.
+@export_range(20.0, 2000.0) var tree_patch_size: float = 250.0
 ## Real shadows from the tree models (the light has to have shadows on as well). The biggest cost of
 ## forests, so keep the light's shadow distance short: the shade below takes over where it ends.
 @export var tree_shadows: bool = true
@@ -220,6 +224,12 @@ signal stage_started(step: int, total: int, title: String)
 ## Bake a normal map with the impostor so distant trees are lit leaf by leaf, like the models,
 ## instead of as one flat card. Doubles the atlas memory and adds three texture reads.
 @export var impostor_normal_map: bool = true
+## Trial: Perlin noise worked into the baked colours. 0.3 = up to 30% lighter or darker. 0 = none.
+@export_range(0.0, 1.0) var impostor_colour_noise: float = 0.0
+## Trial: Perlin noise in the baked normals, so the light on the leaves is rougher. Needs impostor_normal_map. 0 = none.
+@export_range(0.0, 2.0) var impostor_normal_noise: float = 0.0
+## The size of that noise's lumps, as a share of the tree's height.
+@export_range(0.01, 0.5) var impostor_noise_size: float = 0.06
 
 @export_group("Materials")
 @export var terrain_material: ShaderMaterial
@@ -641,6 +651,8 @@ func _shift_origin(follow: Node3D) -> void:
 
 func _push_origin() -> void:
 	terrain_material.set_shader_parameter("world_origin", Vector2(_origin_x, _origin_z))
+	for m: ShaderMaterial in _tree_materials:
+		m.set_shader_parameter("tree_patch_origin", get_origin())
 	if _field_material != null:
 		_field_material.set_shader_parameter("world_origin", Vector2(_origin_x, _origin_z))
 	if water_material != null:
@@ -2337,6 +2349,9 @@ func _setup_tree_fades() -> void:
 		m.set_shader_parameter("far_fade_end", _tree_fade.far_end)
 		m.set_shader_parameter("grow_rate", tree_grow_rate)
 		m.set_shader_parameter("tree_variety", tree_variety)
+		m.set_shader_parameter("tree_patches", tree_patches)
+		m.set_shader_parameter("tree_patch_size", tree_patch_size)
+		m.set_shader_parameter("tree_patch_origin", get_origin())
 		m.set_shader_parameter("swap_seconds", swap_seconds)
 	_push_fake_shadows()
 	# A cell that can still split is never nearer than its size x lod_distance.
@@ -2667,6 +2682,8 @@ func _bake_tree_impostor(source: Mesh, kind: TreeKind) -> void:
 		bake_settings = _bake_settings(bake_settings)
 		if sunny: # (Only then, so that bakes from before there was such a thing still count.)
 			bake_settings.sun = true
+		if impostor_colour_noise > 0.0 or impostor_normal_noise > 0.0:
+			bake_settings.noise = [impostor_colour_noise, impostor_normal_noise, impostor_noise_size]
 		cache_key = _bake_cache.key("impostor", source, bake_settings)
 		if cache_key.is_empty():
 			print("[NoiseTerrain] tree cache: this tree has a material that can't be checked for changes, so it is baked at every start")
@@ -2683,6 +2700,9 @@ func _bake_tree_impostor(source: Mesh, kind: TreeKind) -> void:
 		baker.collapse_empty = impostor_collapse_empty
 		baker.blend_padding = impostor_blend
 		baker.bake_normals = impostor_normal_map
+		baker.colour_noise = impostor_colour_noise
+		baker.normal_noise = impostor_normal_noise
+		baker.noise_size = impostor_noise_size
 		if sunny:
 			baker.sun_shade = kind.sun_shade
 		imp = await baker.bake(_bake_model(source), self)
