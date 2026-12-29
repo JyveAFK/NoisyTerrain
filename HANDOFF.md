@@ -595,6 +595,28 @@ It looks stronger in Compatibility, where the demo's colours are harsher anyway.
 Checked: `tree_pop_test` (0 pops, as before), the other tree tests, `field_test`, `bake_cache_test`, and renders in Forward+ and Compatibility
 with software drawing. Not checked: a real GPU, or how it looks in motion.
 
+### Dark rims, and wrong light in Compatibility (29 Dec 2026)
+
+Two more reasons why far trees did not match the models:
+
+- **Dark rims.** `Image.generate_mipmaps()` averages sRGB values. The atlases are premultiplied in light, so wherever leaves meet gaps the smaller copies
+  came out too dark, with bent normals. `_add_mipmaps()` in the baker draws them with `impostor_mips.gdshader` instead. In Compatibility, which smooths edges
+  on sRGB values, the full-size atlas had the same fault and is drawn again too.
+- **Flat light in Compatibility.** Textures stay in sRGB there, but the impostor shader read the normals and the sun shade as if they were light, so
+  impostors were too bright and flat. `imp_light()` turns every texel into light as it is read, before views are blended: `imp_sample()` now gives light.
+
+Mean difference from the real tree, before and after (128 px tiles, at 300 and 22 pixels tall):
+
+| Tree | Forward+, 300 px | Forward+, 22 px | Compatibility, 300 px | Compatibility, 22 px |
+| --- | --- | --- | --- | --- |
+| Conifer | 0.46%, same | 1.93% to 0.57% | 11.1% to 0.8% | 10.7% to 1.1% |
+| Broadleaf | 2.06%, same | 3.71% to 2.56% | 15.1% to 2.3% | 15.4% to 2.8% |
+| Textured shrub (Poly Haven) | 9.57%, same | 8.34% to 8.22% | 11.2% to 11.0% | 13.5% to 7.0% |
+| Textured jacaranda (Poly Haven, cut down) | 9.86%, same | 7.74% to 7.71% | not measured | not measured |
+
+What is left on textured trees comes from fine leaves that a 128 px view cannot hold. `VERSION` of the bake cache went up, so trees are baked again once.
+FloatingIslands has copies of these files, so probably both faults. Checked with software rendering only.
+
 ### The same line from high up, and shadows without trees (26 Dec 2026)
 
 - **Shadows without trees.** The shade and long shadows on the ground are built into a cell for all its trees, but trees thin out by distance to a
