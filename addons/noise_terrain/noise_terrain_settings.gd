@@ -16,6 +16,9 @@ extends Resource
 @export var cell_size: float = 4096.0
 ## World height of the water surface.
 @export var sea_level: float = 0.0
+## The water is drawn this much higher (or lower, below 0). The land, trees and colours still go by sea_level, so this can
+## change at any time.
+@export var tide: float = 0.0
 
 @export_group("Biome noise (large)")
 ## Metres across one biome feature (continent, mountain range, plain).
