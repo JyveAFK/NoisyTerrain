@@ -709,8 +709,6 @@ Mean difference from the real tree (128 px tiles, colour noise 0.35, normal nois
 - Impostors take over at about 500 m, where a 16 m tree is some 22 px tall: the noise is averaged away.
 - `tree_patches` (noise by where a tree stands, on models and impostors alike) does show in the woods, and stays put when the origin moves.
   Off by default. On three textured models from Poly Haven, model and impostor changed by the same amount in four places.
-- **Found on the way, not changed here:** small impostors have dark rims. `generate_mipmaps()` averages the premultiplied atlas in sRGB, which darkens it
-  wherever leaves meet gaps. Averaging in light instead, as a rough test, took the broadleaf at 22 px from 3.71% to 2.68%, and slightly worsened 100 px and up,
-  because that test rounded to 8 bits on the way. A proper fix needs more precision, and a higher `VERSION` in `tree_bake_cache.gd`.
+- **Found on the way:** small impostors had dark rims. Fixed since: see "Dark rims, and wrong light in Compatibility". The numbers above are from before that.
 
 Checked on Godot 4.8 with software rendering: `bake_cache_test`, `tree_mix_test`, `tree_ground_test`. Not checked: a real GPU, motion, a web export.
