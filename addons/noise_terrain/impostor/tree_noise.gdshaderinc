@@ -1,10 +1,12 @@
 // Smooth (Perlin) noise for trees, about -1 to 1 and 0 on average. For the colour patches of tree_fade.gdshaderinc.
 
+// After pcg3d in "Hash Functions for GPU Rendering" by Jarzynski and Olano, see CREDITS.md.
 vec3 tree_noise_slope(vec3 cell) {
-	uvec3 q = uvec3(ivec3(cell)) * uvec3(1597334673u, 3812015801u, 2798796415u);
-	uint h = q.x ^ q.y ^ q.z;
-	uvec3 r = h * uvec3(1597334673u, 3812015801u, 2798796415u);
-	return vec3(r >> 8u) / 8388607.5 - 1.0;
+	uvec3 v = uvec3(ivec3(cell)) * 1664525u + 1013904223u;
+	v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+	v ^= v >> 16u;
+	v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+	return vec3(v >> 8u) / 8388607.5 - 1.0;
 }
 
 float tree_noise(vec3 p) {
