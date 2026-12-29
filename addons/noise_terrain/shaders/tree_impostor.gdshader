@@ -66,7 +66,7 @@ void fragment() {
 	if (a < 0.5) {
 		discard;
 	}
-	ALBEDO = scene_colour(tree_fade_colour(source_light(t.rgb) / max(t.a, 0.001) * tint, thin));
+	ALBEDO = scene_colour(tree_fade_colour(t.rgb / max(t.a, 0.001) * tint, thin));
 	if (impostor_normals) {
 		NORMAL = imp_view_normal(imp_normal(local, cells, cell2, weights), axis_x, axis_y, VIEW_MATRIX);
 	}

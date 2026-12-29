@@ -39,6 +39,7 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
   own tree. It also reads a tree's colours for the ground (`ground_colours()`). The terrain uses it too, not only the lab. The conifer is in `noise_terrain.gd`.
 - `tree_impostor_baker.gd` renders a tree from many views and fits the cards; it uses the
   `impostor_normal_bake*` shaders for the normal map.
+  `_add_mipmaps()` makes the smaller copies of its atlases with `impostor_mips.gdshader`, averaging light and not sRGB.
 - `tree_sun_shade.gd` (`TreeSunShade`) works out with rays how a tree shades itself, as three numbers for each point; the baker draws them
   into an atlas with the `impostor_sun_bake*` shaders.
 - `tree_impostor.gd` is the baked result: it makes the card mesh and fills in the material.
@@ -113,6 +114,7 @@ Used by `NoiseTerrain` when its `surface` is set (`_start_surface()`, `_update_s
 | `tree_ground_test.gd` | Hedgerows from `tree_moisture()`, ground colours read from trees, shade under trees, long shadows, how trees shade themselves |
 | `tree_mix_test.gd` | Mixed kinds of tree: shares, heights, the same kind at every level, and trees placed by hand |
 | `bake_cache_test.gd` | Baked trees kept on disk: loaded exactly as baked, baked again after any change (needs a display) |
+| `impostor_mips_test.gd` | Small impostors keep the tree's colour and normals up to their edges (needs a display; run it in Compatibility too) |
 | `no_threads_test.gd` | Building without threads: cells made in steps are the same, and keep to their time (headless) |
 | `field_test.gd` | Fields: hedges and walls neither lost nor doubled between cells, on the ground, only where wanted |
 | `mesa_test.gd` | Mesas: off means no change, only in dry land, steps without breaks, squares split the other way (headless) |
@@ -122,7 +124,7 @@ Used by `NoiseTerrain` when its `surface` is set (`_start_surface()`, `_update_s
 | `surface_bake_test.gd` | Ground surfaces: values baked unchanged, tiles meeting, recipes repeating, bumps the right way up (needs a display) |
 | `impostor_bench.gd`, `impostor_lab_shots.gd`, `surface_shots.gd`, `screenshot.gd` | Shading cost, lab shots, surface shots, demo shots (need a display) |
 
-Only `no_threads_test.gd`, `mesa_test.gd`, `canyon_test.gd`, `kept_cells_test.gd`, `bake_cache_test.gd`, `surface_bake_test.gd`, `surface_pages_test.gd`, `surface_terrain_test.gd`, `field_test.gd`, `tree_mix_test.gd`, `tree_wait_test.gd`, `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
+Only `no_threads_test.gd`, `mesa_test.gd`, `canyon_test.gd`, `kept_cells_test.gd`, `bake_cache_test.gd`, `impostor_mips_test.gd`, `surface_bake_test.gd`, `surface_pages_test.gd`, `surface_terrain_test.gd`, `field_test.gd`, `tree_mix_test.gd`, `tree_wait_test.gd`, `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
 
 ## Using it in another project
 
@@ -152,7 +154,7 @@ there too.
 - **Tree placement:** `_build()`. **Kinds of tree:** `_list_tree_kinds()` and `_tree_kind_at()`; `plant_trees()` for trees a game places
   itself; then `tree_mix_test.gd`. **Tree fades:** `_setup_tree_fades()` and `tree_fade.gdshaderinc`, then
   the tree tests.
-- **How trees are baked:** `tree_impostor_baker.gd`, `_render_tree_card()`; raise `VERSION` in `tree_bake_cache.gd`, then `bake_cache_test.gd`.
+- **How trees are baked:** `tree_impostor_baker.gd`, `_render_tree_card()`; raise `VERSION` in `tree_bake_cache.gd`, then `bake_cache_test.gd` and `impostor_mips_test.gd`.
 - **Ground colour under trees:** `ground_colours()` in `impostor_test_trees.gd`. **Shade under trees:** `_shade_ground()` and
   `set_tree_shadow_range()` in `noise_terrain.gd`, `tree_shade()` in `tree_fade.gdshaderinc`, then `tree_ground_test.gd`.
 - **Fake shadows of far trees:** on the ground `_cast_shadow()`, `set_tree_sun()` and `_check_sun()` in `noise_terrain.gd`; on the trees

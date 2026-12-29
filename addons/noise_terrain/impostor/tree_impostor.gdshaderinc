@@ -9,6 +9,8 @@
 // The mesh: UV.x = slot, UV.y = corner (0-3). Quads use corners 0 2 1 / 0 3 2, triangles 0 2 1
 // (clockwise from the camera, Godot's front face).
 
+#include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
+
 uniform sampler2D impostor_atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D impostor_layout : filter_nearest, repeat_disable;
 uniform float impostor_views = 8.0;
@@ -116,10 +118,15 @@ vec2 imp_cell_uv(vec2 cell, vec3 f_local) {
 	return (cell + vec2(uv.x, 1.0 - uv.y)) / impostor_views;
 }
 
-// The atlas is premultiplied (baked over clear black), so colour = rgb / a.
+// One view's texel as light, before views are blended: Compatibility leaves the atlases in sRGB.
+vec4 imp_light(vec4 s) {
+	return vec4(source_light(s.rgb), s.a);
+}
+
+// The atlas is premultiplied (baked over clear black), so colour = rgb / a, in light (see scene_colour()).
 vec4 imp_sample_cell(vec2 cell, vec3 f_local) {
 	vec2 uv = imp_cell_uv(cell, f_local);
-	return uv.x < 0.0 ? vec4(0.0) : texture(impostor_atlas, uv);
+	return uv.x < 0.0 ? vec4(0.0) : imp_light(texture(impostor_atlas, uv));
 }
 
 vec4 imp_sample(vec3 f_local, vec4 f_cells, vec2 f_cell2, vec3 f_weights) {
@@ -135,7 +142,7 @@ vec4 imp_sample(vec3 f_local, vec4 f_cells, vec2 f_cell2, vec3 f_weights) {
 
 vec4 imp_sample_normal_cell(vec2 cell, vec3 f_local) {
 	vec2 uv = imp_cell_uv(cell, f_local);
-	return uv.x < 0.0 ? vec4(0.0) : texture(impostor_normal_atlas, uv);
+	return uv.x < 0.0 ? vec4(0.0) : imp_light(texture(impostor_normal_atlas, uv));
 }
 
 // The tree's normal here, in its own space, blended over the same views as the colour.
@@ -152,7 +159,7 @@ vec3 imp_normal(vec3 f_local, vec4 f_cells, vec2 f_cell2, vec3 f_weights) {
 
 vec4 imp_sample_sun_cell(vec2 cell, vec3 f_local) {
 	vec2 uv = imp_cell_uv(cell, f_local);
-	return uv.x < 0.0 ? vec4(0.0) : texture(impostor_sun_atlas, uv);
+	return uv.x < 0.0 ? vec4(0.0) : imp_light(texture(impostor_sun_atlas, uv));
 }
 
 // The numbers of TreeSunShade here, blended over the same views as the colour.

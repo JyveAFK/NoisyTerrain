@@ -54,9 +54,9 @@ void fragment() {
 	}
 	vec3 c = t.rgb / max(t.a, 0.001);
 #ifdef LAB_FLAT
-	ALBEDO = c;
+	ALBEDO = scene_colour(c);
 #else
-	ALBEDO = c * tint;
+	ALBEDO = scene_colour(c * tint);
 	if (impostor_normals) {
 		NORMAL = imp_view_normal(imp_normal(local, cells, cell2, weights), axis_x, axis_y, VIEW_MATRIX);
 	}
