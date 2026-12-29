@@ -2,7 +2,7 @@
 
 Endless noise terrain for Godot 4 with lakes, trees and a fast cloud ceiling.
 Open the project and run `demo/demo.tscn`. Right mouse (or Tab) to look, WASD to fly,
-Q/E down/up, Shift for speed, mouse wheel to change speed.
+Q/E down/up, Shift for speed, mouse wheel to change speed. L shows the licenses and credits.
 
 Made for Godot 4.8 (Forward+). Everything is GDScript and shaders.
 
@@ -385,8 +385,8 @@ Forward+: the options below only act on web builds, or when you pick them.
 - `use_threads`: cells build on worker threads. Where threads are missing (a web export
   without thread support) it switches itself off and builds on the main thread instead,
   spending about `main_thread_budget_ms` per frame, a few rows of a cell at a time. (Until the first big cells are in, 40 ms.)
-- On a touch screen the demo has buttons (`demo/touch_controls.gd`): a stick to fly, Up, Down and Fast, a drag to look round, and buttons for T, M, C and
-  F3. They come up when the screen is touched and go when a key or a mouse button is pressed.
+- On a touch screen the demo has buttons (`demo/touch_controls.gd`): a stick to fly, Up, Down and Fast, a drag to look round, and buttons for T, M, C,
+  F3 and L. They come up when the screen is touched and go when a key or a mouse button is pressed.
 - In Compatibility the demo has a loading screen (`demo/loading_cover.gd`), which stays until all land in view is built and frames are steady: a
   longer start, for smooth flying after it.
 - **Exporting for the web:** turn on Thread Support in the export options if your host sends the cross-origin isolation headers it needs;
@@ -440,3 +440,9 @@ To try it on desktop: `godot --rendering-method gl_compatibility --path .`
 
 - Collision (use `get_height` for now).
 - Water is one level everywhere, so lakes only form on low ground.
+
+## License and credits
+
+MIT, see [LICENSE](LICENSE). What was made by others is in [CREDITS.md](CREDITS.md); add to it whatever you bring in from elsewhere, and copy it into
+`demo/about_text.gd`, which the demo's about page shows (`tools/about_test.gd` checks that they match). A game made with this terrain needs
+its own such page: `demo/about_page.gd` shows how to list Godot's licenses.

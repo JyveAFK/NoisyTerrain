@@ -19,8 +19,8 @@ before anyone had looked at the current code.
 ## 1. What we are making
 
 Reference: the video in https://x.com/TheRealEricHu/status/2120891781994934731. Nobody working on this
-plan has seen the video play or read the post; it is based on five screenshots from the owner. Ask
-for them if they are not in `docs/surface_detail/reference/`.
+plan has seen the video play or read the post; it is based on five screenshots from the owner. They are
+not in the repository, as they are someone else's: ask for them.
 
 **What they show.** A low camera over bare hills. The ground goes from loose angular rocks, to
 red sandy gravel with scattered stones, to grey stone slabs with dark cracks. Changes take several

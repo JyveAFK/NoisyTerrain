@@ -40,6 +40,11 @@ func turn(by: Vector2) -> void:
 	rotation.x = clampf(rotation.x - by.y, -1.5, 1.5)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DISABLED and _looking: # The about page needs the mouse.
+		_set_looking(false)
+
+
 func _set_looking(on: bool) -> void:
 	_looking = on
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
