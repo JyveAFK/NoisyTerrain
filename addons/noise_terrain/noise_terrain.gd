@@ -591,7 +591,7 @@ func _process(delta: float) -> void:
 		_resolve()
 	_update_surface()
 	if _water_node != null:
-		_water_node.position = Vector3(snappedf(p.x, 64.0), settings.sea_level, snappedf(p.z, 64.0))
+		_water_node.position = Vector3(snappedf(p.x, 64.0), settings.sea_level + settings.tide, snappedf(p.z, 64.0))
 
 
 ## Measures the last frame and sets how hard to work in this one (see NoiseTerrainPacer).
@@ -2375,7 +2375,7 @@ func _make_water() -> void:
 	_water_node.mesh = plane
 	_water_node.material_override = water_material
 	_water_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_water_node.position.y = settings.sea_level
+	_water_node.position.y = settings.sea_level + settings.tide
 	add_child(_water_node)
 
 
