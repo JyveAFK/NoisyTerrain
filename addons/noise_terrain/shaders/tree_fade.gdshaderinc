@@ -8,6 +8,7 @@
 // coarse cell drops are already faded out before that cell swaps in.
 
 #include "res://addons/noise_terrain/shaders/colour.gdshaderinc"
+#include "res://addons/noise_terrain/impostor/tree_noise.gdshaderinc"
 
 uniform vec3 lod_center = vec3(0.0); // The point the terrain detail follows (scene space).
 uniform float lod_altitude = 0.0; // Its height above ground x 0.6, as the cell picker uses.
@@ -17,6 +18,9 @@ uniform float model_fade_end = 700.0;
 uniform float far_fade_start = 2300.0; // All trees fade out between these two.
 uniform float far_fade_end = 3000.0;
 uniform float tree_variety = 1.0; // How much trees differ in colour; see tree_tint().
+uniform float tree_patches = 0.0; // Broad patches of colour across the woods; see tree_patch().
+uniform float tree_patch_size = 250.0; // Metres.
+uniform vec2 tree_patch_origin = vec2(0.0); // Where the scene's middle is in the world (floating origin).
 uniform float grow_rate = 0.25; // Distant trees grow a little to make up for being fewer.
 uniform vec3 forest_floor_color : source_color = vec3(0.18, 0.23, 0.11); // Ground under trees; fading trees start this colour.
 
@@ -83,6 +87,18 @@ vec3 tree_tint(float roll) {
 	float hue = fract(roll * 61.7); // A second roll from the first.
 	float bright = mix(0.75 + 0.5 * roll, mix(0.25, 1.55, roll), tree_variety);
 	return bright * mix(vec3(1.0), mix(vec3(1.18, 1.02, 0.82), vec3(0.82, 0.97, 1.15), hue), tree_variety);
+}
+
+// Trial: a slow drift of colour across the woods, by where the tree stands, to multiply its colour by. The same for its
+// model and its card. One noise goes from dark to light, the other from yellowish to bluish.
+vec3 tree_patch(vec3 world_base) {
+	if (tree_patches <= 0.0) {
+		return vec3(1.0);
+	}
+	vec2 p = (world_base.xz + tree_patch_origin) / tree_patch_size;
+	float bright = tree_noise(vec3(p.x, 0.5, p.y));
+	float hue = tree_noise(vec3(p.x * 0.7, 40.5, p.y * 0.7));
+	return max((1.0 + 0.7 * tree_patches * bright) * (1.0 + tree_patches * hue * vec3(0.5, 0.1, -0.5)), vec3(0.05));
 }
 
 float tree_grow(float m) {

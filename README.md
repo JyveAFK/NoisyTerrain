@@ -232,6 +232,9 @@ Settings on `NoiseTerrain`:
 - `tree_grow_rate` (default 0.25): how much distant trees grow to make up for being fewer.
 - `tree_variety` (default 1): how much trees differ in colour, near and far alike. 0 = only a little lighter or
   darker; 1 = from dark to light and from yellowish to bluish green.
+- **Trial:** `tree_patches` (default 0 = off) and `tree_patch_size` (default 250 m): broad patches of darker, lighter, yellower and bluer
+  trees across the woods, the same on models and impostors, your own `tree_mesh` included. Try 0.3 to 0.5 for a slight shift. A tree shader
+  of your own has to multiply its colour by `tree_patch()` too (see `tint` in `shaders/tree.gdshader`), or only its impostors change.
 - `forest_floor_color`: ground under trees, and the colour fading trees start from. Left fully
   transparent (the default), it is read from the tree in use, your own `tree_mesh` included:
   darker green under green trees, brown soil under bare or brown ones. The distant canopy colour

@@ -9,6 +9,7 @@ extends SceneTree
 ## "--tree-mix" mixes tall trees, small trees and shrubs in with it.
 ## "--surface" adds the detailed ground of demo/terrain_surfaces.tres; "--surface=1" shows its levels, "--surface=2" stand-in tiles.
 ## "--swap=0..2" picks how cells take over (instant, fade, ease).
+## "--patches=1" adds broad patches of colour to the woods.
 ## "--fields" adds farm fields with hedgerows and stone walls.
 ## "--no-text" hides the text of the demo.
 ## "--mesas" turns the mesas on, "--mesas=0.5" at half strength.
@@ -93,6 +94,9 @@ func _run() -> void:
 				more.height = kind[2]
 				terrain.tree_mix.append(more)
 			tag += "_mix"
+		if a.begins_with("--patches="):
+			terrain.tree_patches = float(a.trim_prefix("--patches="))
+			tag += "_patches" + a.trim_prefix("--patches=")
 		if a == "--fields":
 			terrain.fields = NoiseTerrainFields.new()
 			tag += "_fields"

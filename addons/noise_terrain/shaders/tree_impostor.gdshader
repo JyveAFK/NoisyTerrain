@@ -28,7 +28,7 @@ void vertex() {
 	float share = tree_model_share(m);
 	fade = vec2(thin, share);
 	sun_here = vec4(0.0);
-	tint = tree_tint(INSTANCE_CUSTOM.y);
+	tint = tree_tint(INSTANCE_CUSTOM.y) * tree_patch(base);
 	axis_x = MODEL_MATRIX[0].xyz;
 	axis_y = MODEL_MATRIX[1].xyz;
 	if (thin <= 0.0 || share >= 1.0) {

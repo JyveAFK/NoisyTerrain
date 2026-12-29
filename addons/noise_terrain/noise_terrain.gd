@@ -147,6 +147,10 @@ signal stage_started(step: int, total: int, title: String)
 		if not _tree_fade.is_empty():
 			for m: ShaderMaterial in _fade_materials():
 				m.set_shader_parameter("tree_variety", tree_variety)
+## Trial: broad patches of darker, lighter, yellower and bluer trees across the woods, near and far alike. 0 = none.
+@export_range(0.0, 1.0) var tree_patches: float = 0.0
+## Metres across a patch.
+@export_range(20.0, 2000.0) var tree_patch_size: float = 250.0
 ## Real shadows from the tree models (the light has to have shadows on as well). The biggest cost of
 ## forests, so keep the light's shadow distance short: the shade below takes over where it ends.
 @export var tree_shadows: bool = true
@@ -641,6 +645,8 @@ func _shift_origin(follow: Node3D) -> void:
 
 func _push_origin() -> void:
 	terrain_material.set_shader_parameter("world_origin", Vector2(_origin_x, _origin_z))
+	for m: ShaderMaterial in _tree_materials:
+		m.set_shader_parameter("tree_patch_origin", get_origin())
 	if _field_material != null:
 		_field_material.set_shader_parameter("world_origin", Vector2(_origin_x, _origin_z))
 	if water_material != null:
@@ -2337,6 +2343,9 @@ func _setup_tree_fades() -> void:
 		m.set_shader_parameter("far_fade_end", _tree_fade.far_end)
 		m.set_shader_parameter("grow_rate", tree_grow_rate)
 		m.set_shader_parameter("tree_variety", tree_variety)
+		m.set_shader_parameter("tree_patches", tree_patches)
+		m.set_shader_parameter("tree_patch_size", tree_patch_size)
+		m.set_shader_parameter("tree_patch_origin", get_origin())
 		m.set_shader_parameter("swap_seconds", swap_seconds)
 	_push_fake_shadows()
 	# A cell that can still split is never nearer than its size x lod_distance.

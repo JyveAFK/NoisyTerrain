@@ -42,6 +42,7 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
   `_add_mipmaps()` makes the smaller copies of its atlases with `impostor_mips.gdshader`, averaging light and not sRGB.
 - `tree_sun_shade.gd` (`TreeSunShade`) works out with rays how a tree shades itself, as three numbers for each point; the baker draws them
   into an atlas with the `impostor_sun_bake*` shaders.
+- `tree_noise.gdshaderinc`: Perlin noise for the patches of colour across the woods (`tree_patch()` in `tree_fade.gdshaderinc`).
 - `tree_impostor.gd` is the baked result: it makes the card mesh and fills in the material.
 - `tree_bake_cache.gd` (`TreeBakeCache`) keeps baked cards and impostors in `user://noise_terrain_cache`, filed under a hash of the tree and
   the bake settings. Raise its `VERSION` after changing how trees are baked.
