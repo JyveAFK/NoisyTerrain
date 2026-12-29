@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain.gd" id="1_onu7k"]
 [ext_resource type="Resource" path="res://demo/terrain_settings.tres" id="2_s1s6j"]
@@ -9,6 +9,7 @@
 [ext_resource type="Resource" path="res://demo/terrain_surfaces.tres" id="7_tdg64"]
 [ext_resource type="Script" path="res://demo/touch_controls.gd" id="8_touch"]
 [ext_resource type="Script" path="res://demo/loading_cover.gd" id="9_cover"]
+[ext_resource type="Script" path="res://demo/about_page.gd" id="10_about"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_xm42s"]
 shader = ExtResource("3_onvmd")
@@ -80,7 +81,7 @@ terrain = NodePath("../NoiseTerrain")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
-[node name="Info" type="Label" parent="HUD" node_paths=PackedStringArray("terrain", "camera")]
+[node name="Info" type="Label" parent="HUD" node_paths=PackedStringArray("terrain", "camera", "about")]
 offset_left = 12.0
 offset_top = 8.0
 offset_right = 12.0
@@ -91,13 +92,19 @@ script = ExtResource("6_1rqa4")
 terrain = NodePath("../../NoiseTerrain")
 camera = NodePath("../../FlyCamera")
 detail = ExtResource("7_tdg64")
+about = NodePath("../../About")
 
-[node name="Touch" type="Control" parent="HUD" node_paths=PackedStringArray("camera", "hud")]
+[node name="Touch" type="Control" parent="HUD" node_paths=PackedStringArray("camera", "hud", "about")]
 layout_mode = 3
 anchors_preset = 0
 script = ExtResource("8_touch")
 camera = NodePath("../../FlyCamera")
 hud = NodePath("../Info")
+about = NodePath("../../About")
+
+[node name="About" type="CanvasLayer" parent="." node_paths=PackedStringArray("camera")]
+script = ExtResource("10_about")
+camera = NodePath("../FlyCamera")
 
 [node name="LoadingCover" type="CanvasLayer" parent="." node_paths=PackedStringArray("terrain", "camera")]
 script = ExtResource("9_cover")

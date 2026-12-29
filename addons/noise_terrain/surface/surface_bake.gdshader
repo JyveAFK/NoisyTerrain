@@ -38,6 +38,7 @@ uniform float sharpness = 5.0;
 uniform float coarse_roughness = 0.0;
 uniform bool pack_slopes = false;
 
+// After pcg4d in "Hash Functions for GPU Rendering" by Jarzynski and Olano, see CREDITS.md.
 vec4 random4(ivec2 cell, int salt) {
 	uvec4 v = uvec4(uint(cell.x), uint(cell.y), uint(salt), 77u);
 	v = v * 1664525u + 1013904223u;

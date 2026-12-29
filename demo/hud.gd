@@ -1,12 +1,13 @@
 extends Label
 ## On-screen read-out: frame rate, position, cells on screen and streaming progress. F3 hides it.
 ## T turns the detailed ground on and off, to compare. M does the same with mesas and
-## C with canyons, which starts the scene again.
+## C with canyons, which starts the scene again. L opens the about page.
 
 @export var terrain: NoiseTerrain
 @export var camera: Camera3D
 ## The detailed ground that T turns on.
 @export var detail: NoiseTerrainSurface
+@export var about: DemoAboutPage
 
 
 # Kept while the scene starts again.
@@ -76,7 +77,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 ## Does what a key does. The buttons for touch screens use this too.
 func press(key: Key) -> void:
-	if key == KEY_F3:
+	if key == KEY_L:
+		if about != null:
+			about.open()
+	elif key == KEY_F3:
 		visible = not visible
 		if _pictures != null:
 			_pictures.visible = visible
@@ -136,7 +140,7 @@ func _process(_delta: float) -> void:
 	if small > 0: # The rest would run under the buttons.
 		text = "%d fps   %s\nheight %.0f m\ndrag: look round" % [Engine.get_frames_per_second(), state, w.y]
 		return
-	text = "%d fps   drawing %.2f ms on the graphics card   %s\nposition %.0f, %.0f   height %.0f m   speed %.0f m/s\ncells on screen %d   waiting %d   kept %d (%.0f MB)   built %d\nbuilding %d of %d at once (target %s)   late frames %d\n%s\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   T: detailed ground   M: mesas   C: canyons   F3: hide or show this" % [
+	text = "%d fps   drawing %.2f ms on the graphics card   %s\nposition %.0f, %.0f   height %.0f m   speed %.0f m/s\ncells on screen %d   waiting %d   kept %d (%.0f MB)   built %d\nbuilding %d of %d at once (target %s)   late frames %d\n%s\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   T: detailed ground   M: mesas   C: canyons   F3: hide or show this\nL: about and licenses" % [
 		Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), state, w.x, w.z, w.y, camera.speed,
 		terrain.get_cell_count(), terrain.get_pending_count(), terrain.get_cached_count(), terrain.get_cache_mb(), terrain.get_build_count(),
 		terrain.get_builder_count(), terrain.get_max_builders(),

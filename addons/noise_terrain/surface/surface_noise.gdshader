@@ -13,6 +13,7 @@ const int RECIPE_GRASS = 4;
 uniform int recipe = 0;
 uniform int noise_seed = 1;
 
+// After pcg4d in "Hash Functions for GPU Rendering" by Jarzynski and Olano, see CREDITS.md.
 vec4 random4(ivec2 cell, int count, int salt) {
 	cell = (cell + count * 16) % count; // Never % of a negative number: what that gives differs between renderers.
 	uvec4 v = uvec4(uint(cell.x), uint(cell.y), uint(salt), uint(noise_seed));

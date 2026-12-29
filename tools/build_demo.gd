@@ -107,6 +107,14 @@ func _init() -> void:
 	touch.camera = camera
 	touch.hud = label
 
+	var about: CanvasLayer = CanvasLayer.new()
+	about.name = "About"
+	about.set_script(load("res://demo/about_page.gd"))
+	root.add_child(about)
+	about.camera = camera
+	label.about = about
+	touch.about = about
+
 	var cover: CanvasLayer = CanvasLayer.new()
 	cover.name = "LoadingCover"
 	cover.set_script(load("res://demo/loading_cover.gd"))
@@ -114,7 +122,7 @@ func _init() -> void:
 	cover.terrain = terrain
 	cover.camera = camera
 
-	for node: Node in [terrain, sun, world, sky, camera, layer, label, touch, cover]:
+	for node: Node in [terrain, sun, world, sky, camera, layer, label, touch, about, cover]:
 		node.owner = root
 	var scene: PackedScene = PackedScene.new()
 	print("pack: ", scene.pack(root))
