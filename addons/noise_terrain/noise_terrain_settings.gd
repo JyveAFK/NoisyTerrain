@@ -238,6 +238,16 @@ func field_cover(x: float, z: float, h: float, normal_y: float) -> float:
 			* smoothstep(0.955, 0.975, normal_y)
 
 
+## What is stored in the ground's COLOR at each point: moisture(), forest cover, ground_extra() and field_cover() (1 if
+## with_fields is off). You need not override this one, but it is the slowest part of building a cell: if your versions of those
+## work out the same things (the distance to a road, say), one here that does each only once is quicker. It has to give the
+## very same numbers as they do. Safe on any thread after prepare().
+func ground_colour(x: float, z: float, h: float, normal_y: float, with_fields: bool) -> Color:
+	var moist: float = moisture(x, z)
+	return Color(moist, NoiseTerrain.forest_cover(self, moist, h, normal_y), ground_extra(x, z),
+			field_cover(x, z, h, normal_y) if with_fields else 1.0)
+
+
 ## Whether this land has long, steep cliffs. Then cells fit their triangles to the ground, which takes a little longer
 ## to build and keeps far cliffs from looking like a saw. Override it if your own land has cliffs.
 func has_cliffs() -> bool:

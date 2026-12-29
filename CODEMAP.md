@@ -27,7 +27,7 @@ way they are, and what has been checked: [HANDOFF.md](HANDOFF.md).
 | `noise_terrain_pacer.gd` | Holds `target_fps`: times each frame and decides how many builders may run and how often finished cells are added. | Used by the terrain |
 | `noise_terrain_warmup.gd` | Compatibility only: has every material drawn once during start-up, so that no shader is made in play. | Used by the terrain (`_warm_up()`) |
 | `noise_terrain_kept_cells.gd` | Finished cells held outside the scene, so the same land loads quickly the next time (`kept_cells`). | Used by the terrain; the game holds it |
-| `noise_terrain_settings.gd` | Terrain recipe: noises, curves, lakes, mesas, canyons, climate, overrides, and the `tree_moisture()` / `ground_extra()` hooks. | Cell overrides; used by the terrain |
+| `noise_terrain_settings.gd` | Terrain recipe: noises, curves, lakes, mesas, canyons, climate, overrides, and the `tree_moisture()` / `ground_extra()` / `ground_colour()` hooks. | Cell overrides; used by the terrain |
 | `noise_terrain_cell_override.gd` | Data for one cell replaced by, or added to from, a height map. | Listed in the settings |
 | `noise_terrain_fields.gd` | Farm fields: layout, border and colour settings, and building the hedges and walls (`build_edges()`). | Terrain (`fields`), `field_cover()` in the settings; mirrors `fields.gdshaderinc` |
 | `noise_terrain_tree.gd` | One more kind of tree to mix in: model, share, height. | Listed in the terrain's `tree_mix` |

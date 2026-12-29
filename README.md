@@ -63,6 +63,9 @@ Hooks for a subclass of `NoiseTerrainSettings` (a game's own world shape), besid
 - **`field_cover(x, z, h, normal_y)`**: where farm fields are, see [Fields](#fields-hedgerows-and-stone-walls).
 - **`ground_extra(x, z)`**: a spare 0 to 1 value stored per terrain vertex in `COLOR.b` (0 by
   default) for a custom terrain shader to read.
+- **`ground_colour(x, z, h, normal_y, with_fields)`**: all that `COLOR` holds at once. It calls the ones above, so there is
+  no need to override it. But if yours work out the same things (how far it is to a road, say), a version that does each
+  only once builds cells quicker. It must give the same numbers as they do.
 
 ## How the cells work (`NoiseTerrain`)
 
