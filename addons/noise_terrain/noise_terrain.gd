@@ -1435,6 +1435,8 @@ func _tree_level(cell_level: int) -> int:
 
 ## Forest cover from 0 to 1. Used for the ground colour and for placing trees.
 static func forest_cover(s: NoiseTerrainSettings, moist: float, h: float, normal_y: float) -> float:
+	if moist <= 0.46: # Most of the ground: quicker.
+		return 0.0
 	return smoothstep(0.46, 0.6, moist) * smoothstep(s.sea_level + 2.0, s.sea_level + 10.0, h) \
 			* smoothstep(s.tree_line + 150.0, s.tree_line - 150.0, h) * smoothstep(0.74, 0.88, normal_y)
 
@@ -1488,17 +1490,15 @@ func _build(key: Vector3i) -> void:
 			var h: float = heights[g]
 			var normal: Vector3 = Vector3(heights[g - 1] - heights[g + 1], 2.0 * step, heights[g - gw] - heights[g + gw]).normalized()
 			var vx: float = ox + float(i) * step
-			var moist: float = s.moisture(vx, wz)
-			var forest: float = forest_cover(s, moist, h, normal.y)
+			var look: Color = s.ground_colour(vx, wz, h, normal.y, own_fields != null)
 			var v: int = j * vw + i
 			vertices[v] = Vector3(float(i) * step, h, float(j) * step)
 			normals[v] = normal
-			var farmed: float = s.field_cover(vx, wz, h, normal.y) if own_fields != null else 1.0
-			colours[v] = Color(moist, forest, s.ground_extra(vx, wz), farmed)
+			colours[v] = look
 			low = minf(low, h)
 			high = maxf(high, h)
-			driest = minf(driest, moist)
-			wettest = maxf(wettest, moist)
+			driest = minf(driest, look.r)
+			wettest = maxf(wettest, look.r)
 
 	# Skirts: a strip hanging down from each edge hides the cracks between cells of different detail.
 	var skirt: float = size * 0.06 + 2.0
