@@ -123,8 +123,8 @@ func _show_tab(number: int) -> void:
 static func text_of(number: int) -> String:
 	match number:
 		0:
-			return "# NoisyTerrain\n\nEndless land made from noise, for Godot.\nhttps://github.com/JyveAFK/NoisyTerrain\n\n%s\n\n# License of NoisyTerrain\n\n%s" % [
-				DemoAboutText.CREDITS, DemoAboutText.LICENSE]
+			return "# NoisyTerrain\n\nEndless land made from noise, for Godot.\nhttps://github.com/JyveAFK/NoisyTerrain\n\n%s\n\n# License of NoisyTerrain\n\n%s\n\n# License of SunshineAtmosphere\n\n%s" % [
+				DemoAboutText.CREDITS, DemoAboutText.LICENSE, DemoAboutText.SUNSHINE_ATMOSPHERE]
 		1:
 			return "# Godot Engine %s\n\nThis demo uses Godot Engine, available under the following license:\n\n%s\n\nhttps://godotengine.org/license" % [
 				Engine.get_version_info()["string"], Engine.get_license_text().strip_edges()]

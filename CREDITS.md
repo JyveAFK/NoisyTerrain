@@ -7,6 +7,13 @@ What NoisyTerrain uses that was made by others. The land, trees, ground textures
 The game engine, with its built-in fonts and libraries. MIT license, and others for its parts: the demo's about page (L) shows them all.
 https://godotengine.org/license
 
+## SunshineAtmosphere
+
+The sky, sun and haze that H turns on in the demo (`addons/SunshineAtmosphere`), from JyveAFK's SDFSunshine. It is made from SunshineClouds3 by David House (Bonkahe), MIT license, and Precomputed Atmospheric Scattering by Eric Bruneton, BSD license. Both are in the addon's LICENSE.txt, which must stay with it, and on the demo's about page.
+https://github.com/JyveAFK/SDFSunshine
+https://github.com/Bonkahe/SunshineClouds3
+https://ebruneton.github.io/precomputed_atmospheric_scattering/
+
 ## Hash Functions for GPU Rendering
 
 The random numbers behind the detailed ground (`random4()` in `surface_noise.gdshader` and `surface_bake.gdshader`) and the tree colour patches (`tree_noise.gdshaderinc`) follow pcg4d and pcg3d from this paper by Mark Jarzynski and Marc Olano, Journal of Computer Graphics Techniques, volume 9, number 3, 2020.

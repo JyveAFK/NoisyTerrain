@@ -11,6 +11,7 @@ extends SceneTree
 ## "--swap=0..2" picks how cells take over (instant, fade, ease).
 ## "--patches=1" adds broad patches of colour to the woods.
 ## "--fields" adds farm fields with hedgerows and stone walls.
+## "--atmosphere" turns the Sunshine atmosphere on, as H does; "--sun=5" sets how many degrees the sun is up.
 ## "--no-text" hides the text of the demo.
 ## "--mesas" turns the mesas on, "--mesas=0.5" at half strength.
 ## "--canyons" does the same with canyons.
@@ -104,6 +105,12 @@ func _run() -> void:
 			terrain.surface = load("res://demo/terrain_surfaces.tres")
 			terrain.surface.debug_view = int(a.trim_prefix("--surface").trim_prefix("=")) as NoiseTerrainSurface.DebugView
 			tag += "_surface" + a.trim_prefix("--surface").trim_prefix("=")
+		if a == "--atmosphere":
+			(scene.get_node("Atmosphere") as DemoAtmosphere).switch()
+			tag += "_atmosphere"
+		if a.begins_with("--sun="):
+			(scene.get_node("Sun") as DirectionalLight3D).rotation_degrees.x = -float(a.trim_prefix("--sun="))
+			tag += "_sun" + a.trim_prefix("--sun=")
 		if a == "--no-text":
 			scene.get_node("HUD").visible = false
 		if a.begins_with("--mesas"):

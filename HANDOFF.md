@@ -714,3 +714,13 @@ Mean difference from the real tree (128 px tiles, colour noise 0.35, normal nois
   because that test rounded to 8 bits on the way. A proper fix needs more precision, and a higher `VERSION` in `tree_bake_cache.gd`.
 
 Checked on Godot 4.8 with software rendering: `bake_cache_test`, `tree_mix_test`, `tree_ground_test`. Not checked: a real GPU, motion, a web export.
+
+## Sunshine atmosphere in the demo (30 Dec 2026)
+
+`addons/SunshineAtmosphere` is an unchanged copy from SDFSunshine (commit f542edb). H turns it on; it is off at first, because it takes the clouds away and
+changes the light. While it is on, `demo/atmosphere.gd` turns off the fog (or land is hazed twice) and the clouds with their shadows (its sky covers them).
+
+Checked on Godot 4.8 with software rendering: two views off, on, at a low sun and off again; H kept over a restart with M; Compatibility says it needs Forward+
+and changes nothing; `about_test`. No warnings from the addon. Not checked: speed on a real GPU, an export.
+
+- **Known limits:** it draws before see-through things, so water gets no haze: far water stands out dark at sunset. No clouds with it.
