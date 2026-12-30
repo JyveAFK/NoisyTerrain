@@ -1,13 +1,14 @@
 extends Label
 ## On-screen read-out: frame rate, position, cells on screen and streaming progress. F3 hides it.
 ## T turns the detailed ground on and off, to compare. M does the same with mesas and
-## C with canyons, which starts the scene again. L opens the about page.
+## C with canyons, which starts the scene again. H turns the Sunshine atmosphere on and off. L opens the about page.
 
 @export var terrain: NoiseTerrain
 @export var camera: Camera3D
 ## The detailed ground that T turns on.
 @export var detail: NoiseTerrainSurface
 @export var about: DemoAboutPage
+@export var atmosphere: DemoAtmosphere
 
 
 # Kept while the scene starts again.
@@ -86,6 +87,8 @@ func press(key: Key) -> void:
 			_pictures.visible = visible
 	elif key == KEY_T and terrain != null and terrain.start_stage == 3:
 		terrain.set_surface(detail if terrain.surface == null else null)
+	elif key == KEY_H and atmosphere != null:
+		atmosphere.switch()
 	elif key in [KEY_M, KEY_C] and terrain != null and terrain.start_stage == 3:
 		_switch_land(key)
 
@@ -121,6 +124,9 @@ func _process(_delta: float) -> void:
 			stream.fltBakeMs, stream.fltPickMs]
 	elif terrain.surface != null:
 		ground = "detailed ground: starting"
+	var air: String = ""
+	if atmosphere != null:
+		air = "   atmosphere: %s" % (("on (H)" if atmosphere.is_on() else "off (H)") if DemoAtmosphere.is_possible() else "needs Forward+")
 	var small: int = 0 # The size of the letters on a touch screen, which may have very small pixels. 0 = as usual.
 	if DemoTouchControls.touched:
 		var screen: Vector2 = get_viewport_rect().size
@@ -140,8 +146,8 @@ func _process(_delta: float) -> void:
 	if small > 0: # The rest would run under the buttons.
 		text = "%d fps   %s\nheight %.0f m\ndrag: look round" % [Engine.get_frames_per_second(), state, w.y]
 		return
-	text = "%d fps   drawing %.2f ms on the graphics card   %s\nposition %.0f, %.0f   height %.0f m   speed %.0f m/s\ncells on screen %d   waiting %d   kept %d (%.0f MB)   built %d\nbuilding %d of %d at once (target %s)   late frames %d\n%s\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   T: detailed ground   M: mesas   C: canyons   F3: hide or show this\nL: about and licenses" % [
+	text = "%d fps   drawing %.2f ms on the graphics card   %s\nposition %.0f, %.0f   height %.0f m   speed %.0f m/s\ncells on screen %d   waiting %d   kept %d (%.0f MB)   built %d\nbuilding %d of %d at once (target %s)   late frames %d\n%s\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   T: detailed ground   M: mesas   C: canyons   H: atmosphere   F3: hide or show this\nL: about and licenses" % [
 		Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), state, w.x, w.z, w.y, camera.speed,
 		terrain.get_cell_count(), terrain.get_pending_count(), terrain.get_cached_count(), terrain.get_cache_mb(), terrain.get_build_count(),
 		terrain.get_builder_count(), terrain.get_max_builders(),
-		"%d fps" % terrain.target_fps if terrain.target_fps > 0 else "off", terrain.get_late_frame_count(), ground]
+		"%d fps" % terrain.target_fps if terrain.target_fps > 0 else "off", terrain.get_late_frame_count(), ground + air]

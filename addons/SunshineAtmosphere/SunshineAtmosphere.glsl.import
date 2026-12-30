@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://lgnr1wdwbdb8"
+path="res://.godot/imported/SunshineAtmosphere.glsl-c34d79d378c881c2cde2529b40564782.res"
+
+[deps]
+
+source_file="res://addons/SunshineAtmosphere/SunshineAtmosphere.glsl"
+dest_files=["res://.godot/imported/SunshineAtmosphere.glsl-c34d79d378c881c2cde2529b40564782.res"]
+
+[params]
+

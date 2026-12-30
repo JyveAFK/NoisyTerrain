@@ -31,6 +31,8 @@ func _press(key: Key) -> void:
 func _run() -> void:
 	_check(_same("res://LICENSE", DemoAboutText.LICENSE), "the license is the same as LICENSE")
 	_check(_same("res://CREDITS.md", DemoAboutText.CREDITS), "the credits are the same as CREDITS.md")
+	_check(_same("res://addons/SunshineAtmosphere/LICENSE.txt", DemoAboutText.SUNSHINE_ATMOSPHERE) and DemoAboutPage.text_of(0).contains(
+		DemoAboutText.SUNSHINE_ATMOSPHERE), "the license of SunshineAtmosphere is the same as in its folder, and shown")
 	var parts: String = DemoAboutPage.text_of(2)
 	var missing: int = 0
 	var licenses: Dictionary = Engine.get_license_info()

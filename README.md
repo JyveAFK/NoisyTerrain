@@ -375,6 +375,18 @@ and only sets the cloud values on the sky material. `cloud_height` sets the heig
 cloud bases; untick `clouds_enabled` to remove the clouds and their shadows. To use the
 clouds in your own scene, give your Sky a ShaderMaterial with `shaders/sky_clouds.gdshader`.
 
+## Sunshine atmosphere (optional)
+
+`addons/SunshineAtmosphere` is a sky, sun and distance haze worked out from the air, from [SDFSunshine](https://github.com/JyveAFK/SDFSunshine).
+Press H in the demo to turn it on or off (`demo/atmosphere.gd`; there is no touch button). It needs Forward+: web builds keep the painted sky. The terrain does not need it.
+
+- In your own scene: add a `Compositor` to the `WorldEnvironment` and a `SunshineAtmosphere` to its effects. It finds the `DirectionalLight3D` itself;
+  rotate that to change the time of day. It also colours the light: set `colSunlight` on the effect, not the light's own colour.
+- Turn the Environment's fog off with it, or distant land is hazed twice.
+- It draws its sky over the cloud ceiling, so the clouds do not show. Untick `clouds_enabled`, or their shadows stay on the ground.
+- Water gets no haze, as it is drawn after it. This shows most on far water at sunset.
+- Keep its `LICENSE.txt` with it, and show that text in your game.
+
 ## Renderers and web
 
 One project runs on Forward+, Mobile and Compatibility (OpenGL / WebGL). Nothing is reduced on
