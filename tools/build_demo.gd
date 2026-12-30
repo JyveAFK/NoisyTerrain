@@ -1,5 +1,6 @@
 extends SceneTree
-## Rebuilds demo/terrain_settings.tres and demo/demo.tscn.
+## Rebuilds demo/terrain_settings.tres and demo/demo.tscn. Changes made to them by hand are lost, except the look of the
+## Atmosphere node, which is carried over.
 ## Run: godot --headless -s tools/build_demo.gd
 
 
@@ -119,6 +120,7 @@ func _init() -> void:
 	atmosphere.name = "Atmosphere"
 	atmosphere.set_script(load("res://demo/atmosphere.gd")) # Off until H is pressed.
 	root.add_child(atmosphere)
+	_keep_look(atmosphere)
 	atmosphere.world_environment = world
 	atmosphere.sky = sky
 	atmosphere.sun = sun
@@ -137,3 +139,18 @@ func _init() -> void:
 	print("pack: ", scene.pack(root))
 	print("save scene: ", ResourceSaver.save(scene, "res://demo/demo.tscn"))
 	quit()
+
+
+## Copies what was set by hand on the Atmosphere node of the scene as it is now.
+func _keep_look(atmosphere: Node) -> void:
+	var packed: PackedScene = load("res://demo/demo.tscn") as PackedScene
+	if packed == null:
+		return
+	var before: Node = packed.instantiate()
+	var was: Node = before.get_node_or_null("Atmosphere")
+	if was != null:
+		for property: Dictionary in was.get_property_list():
+			var usage: int = property["usage"]
+			if usage & PROPERTY_USAGE_SCRIPT_VARIABLE and usage & PROPERTY_USAGE_STORAGE and property["type"] != TYPE_OBJECT:
+				atmosphere.set(property["name"], was.get(property["name"]))
+	before.free()
