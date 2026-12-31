@@ -799,4 +799,11 @@ SunshineAtmosphere needs compute shaders, which Compatibility lacks. `addons/web
 
 Checked on Godot 4.8 with software rendering: Compatibility against SunshineAtmosphere in Forward+ at 38, 12 and 5 degrees of sun (sky and land within about 15 of 255 where measured), fewer steps for phones,
 with the web clouds and both waters; under OpenGL ES, whose shader rules are close to a browser's; `web_atmosphere_test`, `web_clouds_test`, `water_test`, `about_test`.
-Not checked: speed on a real GPU or phone, a browser, an export.
+Not checked: speed on a real GPU or phone.
+
+**In a browser** (one web export, Chromium without a graphics card, midday sun, the demo's start view): H, the web clouds (B) and NoisyWater all work. With H the sky and most of the land
+are within 3 of 255 of Compatibility on the desktop, and within about 10 of SunshineAtmosphere in Forward+ (snow up to 11 brighter). Lakes are clearly brighter and bluer than in Forward+, whose
+water gets no haze. Fewer trees there come from the web's lighter terrain settings. Not tried in a browser: a low sun, which the export had no way to set.
+
+- **Classes web builds lack:** they have no `RenderingDevice`, `RDUniform` and so on. `demo/atmosphere.gd` named `SunshineAtmosphere` as a type, which put about 80 script errors in the browser's
+  console at start-up. It loads the script by path in Forward+ only now, and `web_atmosphere_test` fails if a script of a web build names such a class. That fix is newer than the export.

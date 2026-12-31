@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks the atmosphere of the web and phones: H puts its sky, haze and sunlight in place of the painted ones and gives them back, the
-## choice is kept over a restart, and the air it works out makes sense.
+## choice is kept over a restart, and the air it works out makes sense. Also that no script a web build loads names a class it lacks.
 ## Fails with an exit code. Run: godot --headless --path . --rendering-method gl_compatibility -s tools/web_atmosphere_test.gd
 
 var _failed: int = 0
@@ -34,7 +34,25 @@ func _draw(air: DemoAtmosphere) -> WebAtmosphere:
 	return web
 
 
+## Web builds have no RenderingDevice and nothing that belongs to it. A script that names it, or names a script that does, fills the browser's
+## console with errors at start-up, and can stop other scripts that name it from loading. Nothing else shows this short of an export.
+func _find_desktop_only(folder: String, found: PackedStringArray) -> void:
+	var word: RegEx = RegEx.create_from_string("\\b(RenderingDevice|RD[A-Z]\\w+|\\w*[a-z]RD|SunshineAtmosphere|SunshineSDF\\w*)\\b")
+	var aside: RegEx = RegEx.create_from_string("\"\"\"[\\s\\S]*?\"\"\"|\"[^\"\\n]*\"|#[^\\n]*") # Strings and comments.
+	for file: String in DirAccess.get_files_at(folder):
+		if file.get_extension() == "gd":
+			var hit: RegExMatch = word.search(aside.sub(FileAccess.get_file_as_string(folder.path_join(file)), "", true))
+			if hit != null:
+				found.append("%s names %s" % [file, hit.get_string()])
+	for inner: String in DirAccess.get_directories_at(folder):
+		_find_desktop_only(folder.path_join(inner), found)
+
+
 func _run() -> void:
+	var desktop_only: PackedStringArray = PackedStringArray()
+	for folder: String in ["res://demo", "res://addons/noise_terrain", "res://addons/web_atmosphere", "res://addons/noisy_water", "res://web_clouds", "res://web_shared"]:
+		_find_desktop_only(folder, desktop_only)
+	_check(desktop_only.is_empty(), "no script of a web build names a class it lacks %s" % ", ".join(desktop_only))
 	change_scene_to_file("res://demo/demo.tscn")
 	await scene_changed
 	var terrain: NoiseTerrain = current_scene.get_node("NoiseTerrain")

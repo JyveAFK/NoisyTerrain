@@ -158,7 +158,7 @@ They stand at the top of the project because their shaders are loaded by that pa
 | `mesa_test.gd` | Mesas: off means no change, only in dry land, steps without breaks, squares split the other way (headless) |
 | `water_test.gd` | NoisyWater on the demo's terrain: which water shows, N, sea level and tide, depths, origin shifts (headless) |
 | `web_clouds_test.gd` | The web clouds: B, a restart, origin shifts (headless) |
-| `web_atmosphere_test.gd` | The web's atmosphere: H, sky, fog and sunlight given back, a restart, sound tables (headless, with `--rendering-method gl_compatibility`) |
+| `web_atmosphere_test.gd` | The web's atmosphere: H, sky, fog and sunlight given back, a restart, sound tables, and no script of a web build naming a class it lacks (headless, with `--rendering-method gl_compatibility`) |
 | `canyon_test.gd` | Canyons: off means no change, only lower dry land, dry floors, no breaks, long enough to follow (headless) |
 | `surface_pages_test.gd` | Ground tiles: no holes in flight, right lookup, nothing baked twice or moved by an origin shift (headless) |
 | `surface_terrain_test.gd` | Detailed ground on hills: tiles know the land, the tiles that are seen get asked for, no holes in flight (headless) |
