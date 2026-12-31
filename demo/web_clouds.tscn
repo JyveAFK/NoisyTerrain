@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://web_clouds/WebCloudRenderer.gd" id="1_clouds"]
+[ext_resource type="Resource" path="res://web_clouds/baked/web_cloud_data.res" id="2_data"]
+
+[node name="WebClouds" type="Node"]
+script = ExtResource("1_clouds")
+resCloudData = ExtResource("2_data")
+strBakeSavePath = ""
+fltFadeInSeconds = 0.6
+bolCloudShadows = true
+fltShadowStrength = 0.4
+fltFullDaylightEnergy = 1.3

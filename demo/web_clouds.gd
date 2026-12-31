@@ -1,0 +1,62 @@
+class_name DemoWebClouds
+extends Node
+## Turns the WebSDFCloud clouds (web_clouds/) on and off in the demo, with B: clouds with real depth that run on every renderer, the web
+## and phones included, in place of the painted ones.
+##
+## Their look and quality are set in demo/web_clouds.tscn. Nothing of that is loaded until they are turned on for the first time.
+## Only one kind of clouds shows at a time: demo/hud.gd turns the SDF clouds (V) off for these, and the other way round.
+
+const SCENE: String = "res://demo/web_clouds.tscn"
+
+@export var terrain: NoiseTerrain
+@export var sun: DirectionalLight3D
+@export var atmosphere: DemoAtmosphere
+## How far the clouds are raised, in metres. As they were made, their lowest are at 1000 m, below the mountain tops.
+@export var raised: float = 1000.0:
+	set(value):
+		raised = value
+		_follow_origin()
+
+@export_group("Phones and tablets")
+@export var phone_quality: WebCloudRenderer.Quality = WebCloudRenderer.Quality.LOW
+@export_range(0.2, 1.0, 0.05) var phone_resolution: float = 0.35
+
+static var _on: bool = false # Kept while the scene starts again.
+
+var _clouds: WebCloudRenderer
+
+
+func _ready() -> void:
+	terrain.origin_shifted.connect(func(_offset: Vector3) -> void: _follow_origin())
+	if _on:
+		_on = false
+		switch()
+
+
+func is_on() -> bool:
+	return _on
+
+
+func switch() -> void:
+	_on = not _on
+	atmosphere.replaced = _on
+	if not _on:
+		_clouds.fade_out(0.0) # Out of sight they are not worked out either.
+	elif _clouds != null:
+		_clouds.fade_in()
+	else:
+		_clouds = (load(SCENE) as PackedScene).instantiate()
+		_clouds.nodSun = sun
+		if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
+			_clouds.intQuality = phone_quality
+			_clouds.fltResolutionScale = phone_resolution
+		add_child(_clouds)
+		_follow_origin()
+
+
+## The clouds stay over the same land when the world is moved back to the middle.
+func _follow_origin() -> void:
+	if _clouds == null:
+		return
+	var origin: Vector2 = terrain.get_origin()
+	_clouds.shift_origin(Vector3(origin.x, -raised, origin.y) - _clouds.vc3WorldOffset)

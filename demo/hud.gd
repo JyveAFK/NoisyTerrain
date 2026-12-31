@@ -1,7 +1,8 @@
 extends Label
 ## On-screen read-out: frame rate, position, cells on screen and streaming progress. F3 hides it.
 ## T turns the detailed ground on and off, to compare. M does the same with mesas and
-## C with canyons, which starts the scene again. H turns the Sunshine atmosphere on and off, V the SDF clouds. L opens the about page.
+## C with canyons, which starts the scene again. H turns the Sunshine atmosphere on and off, V the SDF clouds, B the web clouds
+## (one of the two at a time). L opens the about page.
 ## N changes between NoisyWater and the terrain's own simple water.
 
 @export var terrain: NoiseTerrain
@@ -11,6 +12,7 @@ extends Label
 @export var about: DemoAboutPage
 @export var atmosphere: DemoAtmosphere
 @export var clouds: DemoSdfClouds
+@export var web_clouds: DemoWebClouds
 @export var water: NoisyWater
 
 
@@ -95,8 +97,14 @@ func press(key: Key) -> void:
 		terrain.set_surface(detail if terrain.surface == null else null)
 	elif key == KEY_H and atmosphere != null:
 		atmosphere.switch()
-	elif key == KEY_V and clouds != null:
+	elif key == KEY_V and clouds != null and DemoAtmosphere.is_possible():
+		if web_clouds != null and web_clouds.is_on():
+			web_clouds.switch()
 		clouds.switch()
+	elif key == KEY_B and web_clouds != null:
+		if clouds != null and clouds.is_on():
+			clouds.switch()
+		web_clouds.switch()
 	elif key == KEY_N and water != null:
 		water.visible = not water.visible # Hidden, it gives the terrain its own water back.
 		_simple_water = not water.visible
@@ -140,6 +148,8 @@ func _process(_delta: float) -> void:
 		air = "   atmosphere: %s" % (("on (H)" if atmosphere.is_on() else "off (H)") if DemoAtmosphere.is_possible() else "needs Forward+")
 	if clouds != null:
 		air += "   SDF clouds: %s" % (("on (V)" if clouds.is_on() else "off (V)") if DemoAtmosphere.is_possible() else "need Forward+")
+	if web_clouds != null:
+		air += "   web clouds: %s" % ("on (B)" if web_clouds.is_on() else "off (B)")
 	if water != null:
 		air += "   water: %s (N)" % ("NoisyWater" if water.visible else "simple")
 	var small: int = 0 # The size of the letters on a touch screen, which may have very small pixels. 0 = as usual.
@@ -161,7 +171,7 @@ func _process(_delta: float) -> void:
 	if small > 0: # The rest would run under the buttons.
 		text = "%d fps   %s\nheight %.0f m\ndrag: look round" % [Engine.get_frames_per_second(), state, w.y]
 		return
-	text = "%d fps   drawing %.2f ms on the graphics card   %s\nposition %.0f, %.0f   height %.0f m   speed %.0f m/s\ncells on screen %d   waiting %d   kept %d (%.0f MB)   built %d\nbuilding %d of %d at once (target %s)   late frames %d\n%s\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   T: detailed ground   M: mesas   C: canyons   H: atmosphere   V: SDF clouds   N: water\nF3: hide or show this   L: about and licenses" % [
+	text = "%d fps   drawing %.2f ms on the graphics card   %s\nposition %.0f, %.0f   height %.0f m   speed %.0f m/s\ncells on screen %d   waiting %d   kept %d (%.0f MB)   built %d\nbuilding %d of %d at once (target %s)   late frames %d\n%s\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   T: detailed ground   M: mesas   C: canyons   H: atmosphere   V: SDF clouds   B: web clouds   N: water\nF3: hide or show this   L: about and licenses" % [
 		Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), state, w.x, w.z, w.y, camera.speed,
 		terrain.get_cell_count(), terrain.get_pending_count(), terrain.get_cached_count(), terrain.get_cache_mb(), terrain.get_build_count(),
 		terrain.get_builder_count(), terrain.get_max_builders(),

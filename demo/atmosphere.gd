@@ -62,6 +62,12 @@ var carried: bool = false:
 		carried = value
 		_update()
 
+## True while other clouds stand in place of the painted ones (the web clouds, B). Set by DemoWebClouds.
+var replaced: bool = false:
+	set(value):
+		replaced = value
+		_update()
+
 var _effect: SunshineAtmosphere
 var _fog: bool = false # As they were at the start.
 var _clouds: bool = false
@@ -120,7 +126,7 @@ func _update() -> void:
 	if not is_node_ready() and not is_inside_tree():
 		return
 	world_environment.environment.fog_enabled = _fog and not _on # The haze takes its place.
-	sky.clouds_enabled = _clouds and not _on and not carried
+	sky.clouds_enabled = _clouds and not _on and not carried and not replaced
 	var draw: bool = _on and not carried
 	if draw and _effect == null:
 		_effect = SunshineAtmosphere.new()

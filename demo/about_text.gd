@@ -54,7 +54,7 @@ https://www.jcgt.org/published/0009/03/02/
 
 ## Next Generation Post Processing in Call of Duty: Advanced Warfare
 
-The fine pattern that trees dissolve with (`tree_dither()` in `tree_fade.gdshaderinc`) is interleaved gradient noise, from this 2014 talk by Jorge Jimenez.
+The fine pattern that trees dissolve with (`tree_dither()` in `tree_fade.gdshaderinc`), and that smooths the clouds B turns on (`ign()` in `web_cloud_march.gdshader`), is interleaved gradient noise, from this 2014 talk by Jorge Jimenez.
 https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/"""
 
 const SUNSHINE_ATMOSPHERE: String = """SunshineAtmosphere is made from the SunshineSDF clouds and Eric Bruneton's Precomputed Atmospheric Scattering.

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Rebuilds demo/terrain_settings.tres and demo/demo.tscn. Changes made to them by hand are lost, except the look of the
-## Atmosphere and SdfClouds nodes, which is carried over.
+## Atmosphere, SdfClouds and WebClouds nodes, which is carried over.
 ## Run: godot --headless -s tools/build_demo.gd
 
 
@@ -137,6 +137,16 @@ func _init() -> void:
 	clouds.atmosphere = atmosphere
 	label.clouds = clouds
 
+	var web_clouds: Node = Node.new()
+	web_clouds.name = "WebClouds"
+	web_clouds.set_script(load("res://demo/web_clouds.gd")) # Off until B is pressed. Their look is in demo/web_clouds.tscn.
+	root.add_child(web_clouds)
+	_keep_look(web_clouds)
+	web_clouds.terrain = terrain
+	web_clouds.sun = sun
+	web_clouds.atmosphere = atmosphere
+	label.web_clouds = web_clouds
+
 	var water: NoisyWater = NoisyWater.new()
 	water.name = "NoisyWater"
 	water.apply_preset(NoisyWater.Preset.LAKE)
@@ -151,7 +161,7 @@ func _init() -> void:
 	cover.terrain = terrain
 	cover.camera = camera
 
-	for node: Node in [terrain, sun, world, sky, camera, layer, label, touch, about, atmosphere, clouds, water, cover]:
+	for node: Node in [terrain, sun, world, sky, camera, layer, label, touch, about, atmosphere, clouds, web_clouds, water, cover]:
 		node.owner = root
 	var scene: PackedScene = PackedScene.new()
 	print("pack: ", scene.pack(root))

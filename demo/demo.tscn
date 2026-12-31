@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain.gd" id="1_onu7k"]
 [ext_resource type="Resource" path="res://demo/terrain_settings.tres" id="2_s1s6j"]
@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://demo/atmosphere.gd" id="11_air"]
 [ext_resource type="Script" path="res://demo/sdf_clouds.gd" id="12_clouds"]
 [ext_resource type="Script" path="res://addons/noisy_water/noisy_water.gd" id="13_water"]
+[ext_resource type="Script" path="res://demo/web_clouds.gd" id="14_web"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_xm42s"]
 shader = ExtResource("3_onvmd")
@@ -84,7 +85,7 @@ terrain = NodePath("../NoiseTerrain")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
-[node name="Info" type="Label" parent="HUD" node_paths=PackedStringArray("terrain", "camera", "about", "atmosphere", "clouds", "water")]
+[node name="Info" type="Label" parent="HUD" node_paths=PackedStringArray("terrain", "camera", "about", "atmosphere", "clouds", "web_clouds", "water")]
 offset_left = 12.0
 offset_top = 8.0
 offset_right = 12.0
@@ -98,6 +99,7 @@ detail = ExtResource("7_tdg64")
 about = NodePath("../../About")
 atmosphere = NodePath("../../Atmosphere")
 clouds = NodePath("../../SdfClouds")
+web_clouds = NodePath("../../WebClouds")
 water = NodePath("../../NoisyWater")
 
 [node name="Touch" type="Control" parent="HUD" node_paths=PackedStringArray("camera", "hud", "about")]
@@ -121,6 +123,12 @@ sun = NodePath("../Sun")
 [node name="SdfClouds" type="Node" parent="." node_paths=PackedStringArray("world_environment", "terrain", "sun", "atmosphere")]
 script = ExtResource("12_clouds")
 world_environment = NodePath("../WorldEnvironment")
+terrain = NodePath("../NoiseTerrain")
+sun = NodePath("../Sun")
+atmosphere = NodePath("../Atmosphere")
+
+[node name="WebClouds" type="Node" parent="." node_paths=PackedStringArray("terrain", "sun", "atmosphere")]
+script = ExtResource("14_web")
 terrain = NodePath("../NoiseTerrain")
 sun = NodePath("../Sun")
 atmosphere = NodePath("../Atmosphere")
