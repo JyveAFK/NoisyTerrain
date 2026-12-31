@@ -765,3 +765,17 @@ the pause at the first V on a real GPU, the clouds in motion, an export. The dem
 
 Checked on Godot 4.8 with software rendering, NoisyWater against the simple water: a shore and the start view in Forward+ and desktop Compatibility, with H at a low sun and with V;
 `water_test`, `about_test`. Not checked: speed on a real GPU, a browser or phone, an export.
+
+## Web clouds in the demo (31 Dec 2026)
+
+`web_clouds` and `web_shared` come from WebSDFCloud (commit 74e7ceb). B turns them on, off at first, to compare with the painted clouds and the SDF clouds (V). They run on every renderer.
+
+- **Change to the copy** (put it in WebSDFCloud too, or it is lost when it is copied again): in `web_cloud_composite.gdshader`, Forward+ and Mobile turn the clouds' colours into light, and
+  shadows likewise. Without it the clouds are washed out there; Compatibility is as it was.
+- **Set for this land** (`demo/web_clouds.tscn`, `demo/web_clouds.gd`): raised 1000 m, so their bases are at 2000 m as with the SDF clouds; full daylight at the demo sun's 1.3; shadows on, at 0.4.
+- **Phones:** LOW quality at 0.35 of the screen's size, as WebSDFCloud's README advises.
+- **With H at a low sun** the clouds stay brighter than the land, as they work out their own sunset.
+- Nothing is loaded until B is first pressed, and Compatibility makes the shaders then: expect a pause there. The folders add 4.9 MB to an export; the dust walls and other cloud types in `baked/` can be left out.
+
+Checked on Godot 4.8 with software rendering: Forward+ against Compatibility from the ground and at a low sun; from above in Compatibility; with H; V and B taking turns; after the origin moved;
+`web_clouds_test`, `water_test`, `about_test`. Not checked: speed on a real GPU, the clouds in motion, a browser or phone, an export.

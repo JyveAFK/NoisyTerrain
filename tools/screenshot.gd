@@ -13,6 +13,7 @@ extends SceneTree
 ## "--fields" adds farm fields with hedgerows and stone walls.
 ## "--atmosphere" turns the Sunshine atmosphere on, as H does; "--sun=5" sets how many degrees the sun is up.
 ## "--sdf-clouds" turns the SDF clouds on, as V does.
+## "--web-clouds" turns the web clouds on, as B does.
 ## "--simple-water" shows the terrain's own water instead of NoisyWater, as N does.
 ## "--no-text" hides the text of the demo.
 ## "--mesas" turns the mesas on, "--mesas=0.5" at half strength.
@@ -58,7 +59,7 @@ func _run() -> void:
 		terrain.use_threads = false
 	var clouds: NoiseTerrainSky = scene.get_node("NoiseTerrainSky")
 	var tag: String = ""
-	var sdf_clouds: DemoSdfClouds = null
+	var slow_clouds: Node = null # The SDF clouds or the web clouds: both have switch().
 	for a: String in OS.get_cmdline_user_args():
 		if a == "--clouds=off":
 			clouds.clouds_enabled = false
@@ -112,8 +113,11 @@ func _run() -> void:
 			(scene.get_node("Atmosphere") as DemoAtmosphere).switch()
 			tag += "_atmosphere"
 		if a == "--sdf-clouds":
-			sdf_clouds = scene.get_node("SdfClouds")
+			slow_clouds = scene.get_node("SdfClouds")
 			tag += "_sdf_clouds"
+		if a == "--web-clouds":
+			slow_clouds = scene.get_node("WebClouds")
+			tag += "_web_clouds"
 		if a.begins_with("--sun="):
 			(scene.get_node("Sun") as DirectionalLight3D).rotation_degrees.x = -float(a.trim_prefix("--sun="))
 			tag += "_sun" + a.trim_prefix("--sun=")
@@ -159,8 +163,8 @@ func _run() -> void:
 			await process_frame
 		for i: int in 6:
 			await process_frame
-		if sdf_clouds != null: # Off while the land loads, as they are slow without a graphics card.
-			sdf_clouds.switch()
+		if slow_clouds != null: # Off while the land loads, as they are slow without a graphics card.
+			slow_clouds.switch()
 			for i: int in 30: # They are gathered over several frames.
 				await process_frame
 		var tiles: SurfaceStream = terrain.get_surface_stream()
@@ -173,7 +177,7 @@ func _run() -> void:
 				tiles.objPages.get_missing_count(), tiles.objPages.fltCoarser, tiles.objPages.intBaked, tiles.fltPickMs])
 		var image: Image = root.get_texture().get_image()
 		image.save_png("user://shots/%s%s.png" % [shot[0], tag])
-		if sdf_clouds != null:
-			sdf_clouds.switch()
+		if slow_clouds != null:
+			slow_clouds.switch()
 		print("shot %s: %d cells, loaded in %.1f s, origin %s" % [shot[0], terrain.get_cell_count(), (Time.get_ticks_msec() - t) / 1000.0, terrain.get_origin()])
 	quit()

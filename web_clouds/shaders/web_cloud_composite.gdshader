@@ -1,0 +1,157 @@
+// WebClouds composite: full-screen quad in the main 3D scene (Compatibility).
+// Upsamples the low-resolution cloud image and hides or fogs cloud against
+// meshes using the rough cloud depth from the raymarch pass and the scene depth.
+shader_type spatial;
+render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, fog_disabled, blend_mix;
+
+uniform sampler2D texSceneDepth : hint_depth_texture, filter_nearest, repeat_disable;
+uniform sampler2D texCloud : filter_nearest, repeat_disable;
+
+// Size of the colour part of texCloud; the half-size depth part sits right of it.
+uniform ivec2 vc2iColorSize = ivec2(8, 8);
+uniform float fltDepthEncodeMax = 80000.0;
+uniform float fltColorDecode = 1.0;
+uniform float fltCameraFar = 4000.0;
+// 0 = hard (cloud fully in front of a mesh once the mesh is behind the cloud entry),
+// 1 = soft (mesh fogs gradually as it sinks into the cloud).
+uniform bool bolSoftDepth = true;
+uniform float fltMinSoftThickness = 60.0;
+uniform float fltCloudOpacity = 1.0;
+// Outlines of the anime style, found where the cloud depth jumps. 0 = none.
+uniform float fltInkStrength = 0.0;
+uniform vec3 vc3InkColor = vec3(0.1, 0.14, 0.28);
+#include "res://web_clouds/shaders/web_cloud_shadow.gdshaderinc"
+
+uniform int intDebugView = 0; // 1 = cloud entry depth, 2 = mesh visibility factor
+
+const float fltNoCloud = -1.0;
+
+float unpack16(vec2 vc2V) {
+	return (floor(vc2V.x * 255.0 + 0.5) + vc2V.y) / 255.0;
+}
+
+float decode_depth(float fltEnc) {
+	if (fltEnc > 0.997) {
+		return fltNoCloud;
+	}
+	return (exp2(fltEnc * log2(1.0 + fltDepthEncodeMax / 50.0)) - 1.0) * 50.0;
+}
+
+// Entry distance at one depth pixel; no cloud counts as very far.
+float entry_at(ivec2 vc2iPixel, ivec2 vc2iDepthSize) {
+	vec4 vc4Dep = texelFetch(texCloud, clamp(vc2iPixel, ivec2(0), vc2iDepthSize - 1) + ivec2(vc2iColorSize.x, 0), 0);
+	float fltEntry = decode_depth(unpack16(vc4Dep.rg));
+	return fltEntry < 0.0 ? 1e6 : fltEntry;
+}
+
+// 1 where something clearly nearer than its neighbours ends: a puff's outline.
+float ink_at(ivec2 vc2iPixel, ivec2 vc2iDepthSize) {
+	float fltHere = entry_at(vc2iPixel, vc2iDepthSize);
+	float fltAcross = entry_at(vc2iPixel + ivec2(1, 0), vc2iDepthSize) - fltHere;
+	float fltBack = entry_at(vc2iPixel - ivec2(1, 0), vc2iDepthSize) - fltHere;
+	float fltDown = entry_at(vc2iPixel + ivec2(0, 1), vc2iDepthSize) - fltHere;
+	float fltUp = entry_at(vc2iPixel - ivec2(0, 1), vc2iDepthSize) - fltHere;
+	// A slope rises on one side and falls on the other; only a jump adds up.
+	float fltJump = max(max(fltAcross, fltBack) + min(min(fltAcross, fltBack), 0.0), max(fltDown, fltUp) + min(min(fltDown, fltUp), 0.0));
+	return smoothstep(0.05, 0.12, fltJump / (fltHere + 400.0)) * (1.0 - smoothstep(9000.0, 24000.0, fltHere));
+}
+
+void vertex() {
+	POSITION = vec4(VERTEX.xy, 0.0, 1.0);
+}
+
+void fragment() {
+	// Scene distance along the view ray. Compatibility uses OpenGL NDC
+	// (z in -1..1); Forward+ and Mobile use Vulkan NDC (z in 0..1, reversed).
+	float fltRawDepth = texture(texSceneDepth, SCREEN_UV).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec3 vc3Ndc = vec3(SCREEN_UV, fltRawDepth) * 2.0 - 1.0;
+#else
+	vec3 vc3Ndc = vec3(SCREEN_UV * 2.0 - 1.0, fltRawDepth);
+#endif
+	vec4 vc4View = INV_PROJECTION_MATRIX * vec4(vc3Ndc, 1.0);
+	vec3 vc3ViewPos = vc4View.xyz / vc4View.w;
+	float fltSceneDist = length(vc3ViewPos);
+	bool bolSky = fltSceneDist >= fltCameraFar * 0.995;
+	// Cloud shadow on the mesh at this pixel (none on the sky).
+	float fltShadow = 0.0;
+	if (!bolSky && bolCloudShadows) {
+		vec3 vc3WorldPos = (INV_VIEW_MATRIX * vec4(vc3ViewPos, 1.0)).xyz;
+		fltShadow = cloud_shadow(vc3WorldPos) * fltShadowStrength * fltCloudOpacity;
+	}
+
+	// Colour: 4 weighted taps. The cloud image has y down like the screen.
+	vec2 vc2Pos = SCREEN_UV * vec2(vc2iColorSize) - 0.5;
+	ivec2 vc2iBase = ivec2(floor(vc2Pos));
+	vec2 vc2Frac = fract(vc2Pos);
+	// Depth: the same at half size, to the right of the colour.
+	ivec2 vc2iDepthSize = (vc2iColorSize + 1) / 2;
+	vec2 vc2DepthPos = SCREEN_UV * vec2(vc2iDepthSize) - 0.5;
+	ivec2 vc2iDepthBase = ivec2(floor(vc2DepthPos));
+	vec2 vc2DepthFrac = fract(vc2DepthPos);
+
+	vec4 vc4Sum = vec4(0.0);
+	float fltVisibleSum = 0.0;
+	float fltVisibleWeight = 0.0;
+	float fltDebug = 0.0;
+	float fltInk = 0.0;
+	for (int intTap = 0; intTap < 4; intTap++) {
+		ivec2 vc2iOffset = ivec2(intTap & 1, intTap >> 1);
+		vec2 vc2W = mix(1.0 - vc2Frac, vc2Frac, vec2(vc2iOffset));
+		vc4Sum += vc2W.x * vc2W.y * texelFetch(texCloud, clamp(vc2iBase + vc2iOffset, ivec2(0), vc2iColorSize - 1), 0);
+		vec2 vc2D = mix(1.0 - vc2DepthFrac, vc2DepthFrac, vec2(vc2iOffset));
+		if (fltInkStrength > 0.0) {
+			fltInk += vc2D.x * vc2D.y * ink_at(vc2iDepthBase + vc2iOffset, vc2iDepthSize);
+		}
+		if (bolSky && intDebugView == 0) {
+			continue;
+		}
+		// Never quite zero, so a cloud seen by only one tap still counts.
+		float fltWeight = vc2D.x * vc2D.y + 1e-3;
+		vec4 vc4Dep = texelFetch(texCloud, clamp(vc2iDepthBase + vc2iOffset, ivec2(0), vc2iDepthSize - 1) + ivec2(vc2iColorSize.x, 0), 0);
+		float fltEntry = decode_depth(unpack16(vc4Dep.rg));
+		float fltHalf = decode_depth(unpack16(vc4Dep.ba));
+		fltDebug += fltWeight * (fltEntry < 0.0 ? 1.0 : fltEntry / 20000.0);
+		if (fltEntry < 0.0) {
+			continue;  // no cloud here, so it says nothing about where cloud is
+		}
+		// How much of the cloud at this tap lies in front of the mesh. Blending
+		// this, not the depths, keeps edges free of in-between distances.
+		float fltVisible = 1.0;
+		if (bolSoftDepth) {
+			float fltThickness = max(2.0 * (max(fltHalf, fltEntry) - fltEntry), fltMinSoftThickness);
+			fltVisible = clamp((fltSceneDist - fltEntry) / fltThickness, 0.0, 1.0);
+		} else {
+			fltVisible = fltSceneDist > fltEntry ? 1.0 : 0.0;
+		}
+		fltVisibleSum += fltWeight * fltVisible;
+		fltVisibleWeight += fltWeight;
+	}
+	float fltInFront = bolSky ? 1.0 : (fltVisibleWeight > 0.0 ? fltVisibleSum / fltVisibleWeight : 0.0);
+	if (fltInkStrength > 0.0) {
+		vc4Sum.rgb = mix(vc4Sum.rgb, vc3InkColor * vc4Sum.a / fltColorDecode, smoothstep(0.1, 1.0, fltInk) * fltInkStrength);
+	}
+	vc4Sum *= fltInFront;
+	if (intDebugView == 2) {
+		fltDebug = fltInFront;
+	}
+	if (intDebugView > 0) {
+		ALBEDO = vec3(fltDebug);
+		ALPHA = 1.0;
+	} else {
+		// Result = cloud + scene * (1 - shadow) * (1 - cloud alpha), written as
+		// one blend_mix colour + alpha.
+		float fltCloudAlpha = clamp(vc4Sum.a * fltCloudOpacity, 0.0, 1.0);
+		vec3 vc3Cloud = vc4Sum.rgb * fltColorDecode * fltCloudOpacity;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		// The clouds are made in the colours of a screen, which Compatibility turns
+		// into light by itself and blends as they are. Here that has to be done.
+		vec3 vc3Screen = vc3Cloud / max(fltCloudAlpha, 1e-4);
+		vc3Cloud = vc3Screen * (vc3Screen * (vc3Screen * 0.305306011 + 0.682171111) + 0.012522878) * fltCloudAlpha;
+		fltShadow = 1.0 - pow(1.0 - fltShadow, 2.2);
+#endif
+		float fltAlpha = fltShadow + fltCloudAlpha - fltShadow * fltCloudAlpha;
+		ALBEDO = vc3Cloud / max(fltAlpha, 1e-4);
+		ALPHA = fltAlpha;
+	}
+}

@@ -402,6 +402,16 @@ They need Forward+: web builds keep the painted sky and clouds. The terrain does
   (`origin_shifted`), as the demo does.
 - Keep their `LICENSE.txt` files with them, and show that text in your game.
 
+## Web clouds (optional)
+
+`web_clouds/` and `web_shared/` draw clouds with real depth on every renderer, the web and phones included, from
+[WebSDFCloud](https://github.com/JyveAFK/WebSDFCloud), where all their settings are explained. Press B in the demo, or Clouds on a touch screen (`demo/web_clouds.gd`).
+
+- B and V take turns, as both are clouds. B works with the atmosphere (H) too, but at sunset the clouds are then brighter than the land.
+- **Look and speed:** open `demo/web_clouds.tscn`: `intQuality` and `fltResolutionScale` trade looks for speed, `intStyle` has an anime and a dusty style, and
+  `resCloudData` takes the other cloud types in `web_clouds/baked/`. On the demo's `WebClouds` node, `raised` lifts them above the mountains, and phones have their own quality.
+- In your own scene: copy both folders to the same paths, turn `clouds_enabled` off, and call `shift_origin()` when the terrain moves the world, as the demo does.
+
 ## NoisyWater (optional)
 
 `addons/noisy_water` is water with rolling waves, clear shallows, light on the lake bed and foam along the shore, from
@@ -429,7 +439,7 @@ Forward+: the options below only act on web builds, or when you pick them.
   without thread support) it switches itself off and builds on the main thread instead,
   spending about `main_thread_budget_ms` per frame, a few rows of a cell at a time. (Until the first big cells are in, 40 ms.)
 - On a touch screen the demo has buttons (`demo/touch_controls.gd`): a stick to fly, Up, Down and Fast, a drag to look round, and buttons for T, M, C,
-  F3 and L. They come up when the screen is touched and go when a key or a mouse button is pressed.
+  B, F3 and L. They come up when the screen is touched and go when a key or a mouse button is pressed.
 - In Compatibility the demo has a loading screen (`demo/loading_cover.gd`), which stays until all land in view is built and frames are steady: a
   longer start, for smooth flying after it.
 - **Exporting for the web:** turn on Thread Support in the export options if your host sends the cross-origin isolation headers it needs;
