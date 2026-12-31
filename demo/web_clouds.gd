@@ -4,6 +4,7 @@ extends Node
 ## and phones included, in place of the painted ones.
 ##
 ## Their look and quality are set in demo/web_clouds.tscn. Nothing of that is loaded until they are turned on for the first time.
+## "-- --as-web" on the command line gives the desktop the clouds of web builds, to compare.
 ## Only one kind of clouds shows at a time: demo/hud.gd turns the SDF clouds (V) off for these, and the other way round.
 
 const SCENE: String = "res://demo/web_clouds.tscn"
@@ -19,9 +20,10 @@ const DUST_HAZE: float = 4.44e-6 ## and its haze on a clear day. Both are 1 on t
 		raised = value
 		_follow_origin()
 
-@export_group("Phones and tablets")
+@export_group("Web and phones")
+## Browsers and phones work out a quarter of the clouds' picture each frame, at this share of the screen's size.
+@export_range(0.2, 1.0, 0.05) var web_resolution: float = 0.5
 @export var phone_quality: WebCloudRenderer.Quality = WebCloudRenderer.Quality.LOW
-@export_range(0.2, 1.0, 0.05) var phone_resolution: float = 0.35
 
 static var _on: bool = false # Kept while the scene starts again.
 
@@ -49,9 +51,12 @@ func switch() -> void:
 	else:
 		_clouds = (load(SCENE) as PackedScene).instantiate()
 		_clouds.nodSun = sun
-		if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
+		var phone: bool = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+		if phone or OS.has_feature("web") or OS.get_cmdline_user_args().has("--as-web"):
+			_clouds.bolSpread = true
+			_clouds.fltResolutionScale = web_resolution
+		if phone:
 			_clouds.intQuality = phone_quality
-			_clouds.fltResolutionScale = phone_resolution
 		add_child(_clouds)
 		_follow_origin()
 
