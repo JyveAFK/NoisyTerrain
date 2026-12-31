@@ -378,13 +378,24 @@ clouds in your own scene, give your Sky a ShaderMaterial with `shaders/sky_cloud
 ## Sunshine atmosphere (optional)
 
 `addons/SunshineAtmosphere` is a sky, sun and distance haze worked out from the air, from [SDFSunshine](https://github.com/JyveAFK/SDFSunshine).
-Press H in the demo to turn it on or off (`demo/atmosphere.gd`; there is no touch button). Its look is set on the demo's `Atmosphere` node. It needs Forward+: web builds keep the painted sky. The terrain does not need it.
+Press H in the demo to turn it on or off (`demo/atmosphere.gd`; "Air" on a touch screen). Its look is set on the demo's `Atmosphere` node. It needs Forward+: elsewhere the demo uses the web atmosphere below, with the same look. The terrain does not need it.
 
 - In your own scene: add a `Compositor` to the `WorldEnvironment` and a `SunshineAtmosphere` to its effects. It finds the `DirectionalLight3D` itself;
   rotate that to change the time of day. It also colours the light: set `colSunlight` on the effect, not the light's own colour.
 - Turn the Environment's fog off with it, or distant land is hazed twice.
 - It draws its sky over the cloud ceiling, so the painted clouds do not show (the SDF clouds below do). Untick `clouds_enabled`, or their shadows stay on the ground.
 - Water gets no haze, as it is drawn after it. This shows most on far water at sunset.
+- Keep its `LICENSE.txt` with it, and show that text in your game.
+
+## Web atmosphere (optional)
+
+`addons/web_atmosphere` is the same sky, sun and haze for every renderer, made for the web and phones (Compatibility). In the demo H turns it on where SunshineAtmosphere can't run.
+
+- In your own scene: add a `WebAtmosphere` node and set its `sun` and `world_environment`. It has the settings of SunshineAtmosphere. Hide it to turn it off. Never show both at once.
+- Turn the Environment's fog off with it, and the painted clouds (`clouds_enabled`), which its sky replaces. The web clouds (B) go with it.
+- Level water gets haze too: set `water` and `water_height`. Other see-through things get none.
+- The Environment's tonemapper has to be Linear, Reinhard or Filmic in Compatibility, as the haze must undo it there. With ACES or AgX its colours are off.
+- On phones, fewer `sky_steps` and `haze_steps` are faster (12 and 5 in the demo).
 - Keep its `LICENSE.txt` with it, and show that text in your game.
 
 ## SDF clouds (optional)

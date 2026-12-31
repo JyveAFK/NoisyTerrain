@@ -1,7 +1,7 @@
 extends Label
 ## On-screen read-out: frame rate, position, cells on screen and streaming progress. F3 hides it.
 ## T turns the detailed ground on and off, to compare. M does the same with mesas and
-## C with canyons, which starts the scene again. H turns the Sunshine atmosphere on and off, V the SDF clouds, B the web clouds
+## C with canyons, which starts the scene again. H turns the atmosphere on and off, V the SDF clouds, B the web clouds
 ## (one of the two at a time). L opens the about page.
 ## N changes between NoisyWater and the terrain's own simple water.
 
@@ -97,7 +97,7 @@ func press(key: Key) -> void:
 		terrain.set_surface(detail if terrain.surface == null else null)
 	elif key == KEY_H and atmosphere != null:
 		atmosphere.switch()
-	elif key == KEY_V and clouds != null and DemoAtmosphere.is_possible():
+	elif key == KEY_V and clouds != null and DemoAtmosphere.has_compute_effects():
 		if web_clouds != null and web_clouds.is_on():
 			web_clouds.switch()
 		clouds.switch()
@@ -145,9 +145,9 @@ func _process(_delta: float) -> void:
 		ground = "detailed ground: starting"
 	var air: String = ""
 	if atmosphere != null:
-		air = "   atmosphere: %s" % (("on (H)" if atmosphere.is_on() else "off (H)") if DemoAtmosphere.is_possible() else "needs Forward+")
+		air = "   atmosphere: %s" % ("on (H)" if atmosphere.is_on() else "off (H)")
 	if clouds != null:
-		air += "   SDF clouds: %s" % (("on (V)" if clouds.is_on() else "off (V)") if DemoAtmosphere.is_possible() else "need Forward+")
+		air += "   SDF clouds: %s" % (("on (V)" if clouds.is_on() else "off (V)") if DemoAtmosphere.has_compute_effects() else "need Forward+")
 	if web_clouds != null:
 		air += "   web clouds: %s" % ("on (B)" if web_clouds.is_on() else "off (B)")
 	if water != null:

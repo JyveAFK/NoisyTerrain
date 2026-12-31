@@ -782,3 +782,21 @@ Checked on Godot 4.8 with software rendering, NoisyWater against the simple wate
 
 Checked on Godot 4.8 with software rendering: Forward+ against Compatibility from the ground and at a low sun; from above in Compatibility; with H; V and B taking turns; after the origin moved;
 `web_clouds_test`, `water_test`, `about_test`. Not checked: speed on a real GPU, the clouds in motion, a browser or phone, an export.
+
+## Atmosphere for web builds (31 Dec 2026)
+
+SunshineAtmosphere needs compute shaders, which Compatibility lacks. `addons/web_atmosphere` gives web builds its look, on the same key (H) and with the same settings.
+
+- **How:** the same air, but added up along each ray in the shader (24 steps for the sky, 8 for the haze), with two small tables for sunlight and for light that bounces more than once, after
+  Hillaire's 2020 paper. GDScript works them out in about 0.1 s on this machine when H is first pressed or the air changes. His short cut for the bounces (each loses the same share) was too yellow
+  here, with air 3 times Earth's and white ground, so `_trace_round()` and `_bounce()` follow the light between heights instead, for 8 bounces as in SunshineAtmosphere.
+- **Compatibility's colours:** the screen texture is already tonemapped, so the haze undoes that, adds its light and lets it be done again. Godot's two sRGB curves there are not each other's
+  inverse in the dark: with the usual formula, dusk went black. `as_colour()` undoes the exact curve. Depth is 0 far away in Compatibility too.
+- **Edges:** anti-aliasing mixes land and sky in one pixel with one depth. `web_haze.gdshader` tells the shares from the colours; without it ridges had dark outlines. A few dark pixels are left on far coasts.
+- **Reflections:** they can't hold more than white there, so the sun's glow is spread wider in them.
+- **Differences from the desktop:** far water gets haze (it gets none there), the glow round a low sun is a little more orange, and there are no sun shadows, as before.
+- **With the web clouds (B)** at a low sun the clouds stay brighter than the land, as on the desktop.
+
+Checked on Godot 4.8 with software rendering: Compatibility against SunshineAtmosphere in Forward+ at 38, 12 and 5 degrees of sun (sky and land within about 15 of 255 where measured), fewer steps for phones,
+with the web clouds and both waters; under OpenGL ES, whose shader rules are close to a browser's; `web_atmosphere_test`, `web_clouds_test`, `water_test`, `about_test`.
+Not checked: speed on a real GPU or phone, a browser, an export.

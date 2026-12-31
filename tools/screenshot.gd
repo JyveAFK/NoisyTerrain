@@ -11,7 +11,7 @@ extends SceneTree
 ## "--swap=0..2" picks how cells take over (instant, fade, ease).
 ## "--patches=1" adds broad patches of colour to the woods.
 ## "--fields" adds farm fields with hedgerows and stone walls.
-## "--atmosphere" turns the Sunshine atmosphere on, as H does; "--sun=5" sets how many degrees the sun is up.
+## "--atmosphere" turns the atmosphere on, as H does; "--sun=5" sets how many degrees the sun is up.
 ## "--sdf-clouds" turns the SDF clouds on, as V does.
 ## "--web-clouds" turns the web clouds on, as B does.
 ## "--simple-water" shows the terrain's own water instead of NoisyWater, as N does.

@@ -1,7 +1,7 @@
 class_name DemoAtmosphere
 extends Node
-## Turns the Sunshine atmosphere (addons/SunshineAtmosphere) on and off in the demo, with H: a sky, sun and distance haze worked out
-## from the air, in place of the painted sky and the fog. Forward+ only.
+## Turns the atmosphere on and off in the demo, with H: a sky, sun and distance haze worked out from the air, in place of the painted sky
+## and the fog. Forward+ draws it with addons/SunshineAtmosphere, the web, phones and Mobile with addons/web_atmosphere, which has the same look.
 ##
 ## It draws its own sky over the cloud ceiling, so while it is on the painted clouds go, and their shadows with them. The SDF clouds
 ## (V, demo/sdf_clouds.gd) can be on with it.
@@ -50,6 +50,11 @@ extends Node
 		disc_radius = value
 		_apply_look()
 
+@export_group("Phones and tablets")
+## Steps along each ray through the sky and the haze, where the web atmosphere draws on a phone. More is smoother and slower.
+@export_range(4, 64) var phone_sky_steps: int = 12
+@export_range(2, 32) var phone_haze_steps: int = 5
+
 ## Sent when it is turned on or off, or its look changes.
 signal changed
 
@@ -68,7 +73,8 @@ var replaced: bool = false:
 		replaced = value
 		_update()
 
-var _effect: SunshineAtmosphere
+var _effect: SunshineAtmosphere # In Forward+,
+var _web: WebAtmosphere # and everywhere else.
 var _fog: bool = false # As they were at the start.
 var _clouds: bool = false
 var _light: Color = Color.WHITE
@@ -86,7 +92,8 @@ func _exit_tree() -> void:
 	world_environment.environment.fog_enabled = _fog
 
 
-static func is_possible() -> bool:
+## Whether effects made with compute shaders can run: SunshineAtmosphere and the SDF clouds (V).
+static func has_compute_effects() -> bool:
 	return RenderingServer.get_current_rendering_method() == "forward_plus"
 
 
@@ -105,8 +112,6 @@ func is_on() -> bool:
 
 
 func switch() -> void:
-	if not is_possible():
-		return
 	_on = not _on
 	_update()
 	changed.emit()
@@ -119,7 +124,14 @@ func get_plain_light() -> Color:
 
 ## Whether the effect itself is drawing, and not the SDF clouds in its place.
 func is_drawing() -> bool:
-	return _effect != null and _effect.enabled
+	return (_effect != null and _effect.enabled) or (_web != null and _web.visible)
+
+
+## The water moves with the tide.
+func _process(_delta: float) -> void:
+	if _web != null and _web.visible and sky.terrain != null:
+		_web.water = true
+		_web.water_height = sky.terrain.settings.sea_level + sky.terrain.settings.tide
 
 
 func _update() -> void:
@@ -128,6 +140,9 @@ func _update() -> void:
 	world_environment.environment.fog_enabled = _fog and not _on # The haze takes its place.
 	sky.clouds_enabled = _clouds and not _on and not carried and not replaced
 	var draw: bool = _on and not carried
+	if not has_compute_effects():
+		_update_web(draw)
+		return
 	if draw and _effect == null:
 		_effect = SunshineAtmosphere.new()
 		draw_with(world_environment, _effect)
@@ -140,8 +155,32 @@ func _update() -> void:
 	_effect.enabled = draw
 
 
+func _update_web(draw: bool) -> void:
+	if draw and _web == null:
+		_web = WebAtmosphere.new()
+		_web.sun = sun
+		_web.world_environment = world_environment
+		if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
+			_web.sky_steps = phone_sky_steps
+			_web.haze_steps = phone_haze_steps
+		add_child(_web)
+	if _web == null:
+		return
+	_web.visible = draw
+	if draw:
+		_apply_look()
+
+
 func _apply_look() -> void:
 	changed.emit()
+	if _web != null and _on:
+		_web.density = density
+		_web.haze = haze
+		_web.glow_focus = glow_focus
+		_web.disc_radius = disc_radius
+		_web.brightness = brightness
+		_web.tint = tint
+		_web.sunlight = sunlight
 	if _effect == null or not _on or carried:
 		return
 	# Only what has changed: the air's tables are worked out again each time one of the first four is set.
