@@ -137,6 +137,13 @@ func _init() -> void:
 	clouds.atmosphere = atmosphere
 	label.clouds = clouds
 
+	var water: NoisyWater = NoisyWater.new()
+	water.name = "NoisyWater"
+	water.apply_preset(NoisyWater.Preset.LAKE)
+	root.add_child(water)
+	water.terrain = terrain
+	label.water = water
+
 	var cover: CanvasLayer = CanvasLayer.new()
 	cover.name = "LoadingCover"
 	cover.set_script(load("res://demo/loading_cover.gd"))
@@ -144,7 +151,7 @@ func _init() -> void:
 	cover.terrain = terrain
 	cover.camera = camera
 
-	for node: Node in [terrain, sun, world, sky, camera, layer, label, touch, about, atmosphere, clouds, cover]:
+	for node: Node in [terrain, sun, world, sky, camera, layer, label, touch, about, atmosphere, clouds, water, cover]:
 		node.owner = root
 	var scene: PackedScene = PackedScene.new()
 	print("pack: ", scene.pack(root))

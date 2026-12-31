@@ -13,6 +13,7 @@ extends SceneTree
 ## "--fields" adds farm fields with hedgerows and stone walls.
 ## "--atmosphere" turns the Sunshine atmosphere on, as H does; "--sun=5" sets how many degrees the sun is up.
 ## "--sdf-clouds" turns the SDF clouds on, as V does.
+## "--simple-water" shows the terrain's own water instead of NoisyWater, as N does.
 ## "--no-text" hides the text of the demo.
 ## "--mesas" turns the mesas on, "--mesas=0.5" at half strength.
 ## "--canyons" does the same with canyons.
@@ -116,6 +117,9 @@ func _run() -> void:
 		if a.begins_with("--sun="):
 			(scene.get_node("Sun") as DirectionalLight3D).rotation_degrees.x = -float(a.trim_prefix("--sun="))
 			tag += "_sun" + a.trim_prefix("--sun=")
+		if a == "--simple-water":
+			(scene.get_node("NoisyWater") as NoisyWater).visible = false
+			tag += "_simple_water"
 		if a == "--no-text":
 			scene.get_node("HUD").visible = false
 		if a.begins_with("--mesas"):

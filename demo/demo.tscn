@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://addons/noise_terrain/noise_terrain.gd" id="1_onu7k"]
 [ext_resource type="Resource" path="res://demo/terrain_settings.tres" id="2_s1s6j"]
@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://demo/about_page.gd" id="10_about"]
 [ext_resource type="Script" path="res://demo/atmosphere.gd" id="11_air"]
 [ext_resource type="Script" path="res://demo/sdf_clouds.gd" id="12_clouds"]
+[ext_resource type="Script" path="res://addons/noisy_water/noisy_water.gd" id="13_water"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_xm42s"]
 shader = ExtResource("3_onvmd")
@@ -83,7 +84,7 @@ terrain = NodePath("../NoiseTerrain")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
-[node name="Info" type="Label" parent="HUD" node_paths=PackedStringArray("terrain", "camera", "about", "atmosphere", "clouds")]
+[node name="Info" type="Label" parent="HUD" node_paths=PackedStringArray("terrain", "camera", "about", "atmosphere", "clouds", "water")]
 offset_left = 12.0
 offset_top = 8.0
 offset_right = 12.0
@@ -97,6 +98,7 @@ detail = ExtResource("7_tdg64")
 about = NodePath("../../About")
 atmosphere = NodePath("../../Atmosphere")
 clouds = NodePath("../../SdfClouds")
+water = NodePath("../../NoisyWater")
 
 [node name="Touch" type="Control" parent="HUD" node_paths=PackedStringArray("camera", "hud", "about")]
 layout_mode = 3
@@ -123,6 +125,27 @@ terrain = NodePath("../NoiseTerrain")
 sky = NodePath("../NoiseTerrainSky")
 sun = NodePath("../Sun")
 atmosphere = NodePath("../Atmosphere")
+
+[node name="NoisyWater" type="Node3D" parent="." node_paths=PackedStringArray("terrain")]
+script = ExtResource("13_water")
+preset = 2
+terrain = NodePath("../NoiseTerrain")
+wave_height = 0.16
+wave_length = 11.0
+wave_spread = 65.0
+choppiness = 0.3
+shore_waves = 0.1
+shore_period = 5.0
+shore_depth = 1.6
+foam = 0.7
+edge_foam = 0.12
+tint = Color(0.4, 0.74, 0.68, 1)
+clarity = 8.0
+deep_color = Color(0.02, 0.14, 0.26, 1)
+detail_strength = 0.55
+detail_size = 15.0
+refraction = 0.3
+caustics = 0.25
 
 [node name="LoadingCover" type="CanvasLayer" parent="." node_paths=PackedStringArray("terrain", "camera")]
 script = ExtResource("9_cover")
