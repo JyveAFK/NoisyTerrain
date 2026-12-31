@@ -410,7 +410,7 @@ They need Forward+: web builds keep the painted sky and clouds. The terrain does
 - B and V take turns, as both are clouds. B works with the atmosphere (H) too, but at sunset the clouds are then brighter than the land.
 - **Look and speed:** open `demo/web_clouds.tscn`: `intQuality` and `fltResolutionScale` trade looks for speed, `intStyle` has an anime and a dusty style, and
   `resCloudData` takes the other cloud types in `web_clouds/baked/`. On the demo's `WebClouds` node, `raised` lifts them above the mountains, and phones have their own quality.
-- In your own scene: copy both folders to the same paths, turn `clouds_enabled` off, and call `shift_origin()` when the terrain moves the world, as the demo does.
+- In your own scene: copy both folders to the same paths, set `fltShadowHaze` to your fog density and `bolWater` and `fltWaterHeight` if there is water, turn `clouds_enabled` off, and call `shift_origin()` when the terrain moves the world, as the demo does.
 
 ## NoisyWater (optional)
 
