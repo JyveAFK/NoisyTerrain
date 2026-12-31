@@ -7,6 +7,8 @@ extends Node
 ## (V, demo/sdf_clouds.gd) can be on with it.
 ## The look is set here, and can be changed while it is on. The time of day is the angle of the Sun node.
 
+const SUNSHINE: String = "res://addons/SunshineAtmosphere/SunshineAtmosphere.gd"
+
 @export var world_environment: WorldEnvironment
 @export var sky: NoiseTerrainSky
 @export var sun: DirectionalLight3D
@@ -73,8 +75,8 @@ var replaced: bool = false:
 		replaced = value
 		_update()
 
-var _effect: SunshineAtmosphere # In Forward+,
-var _web: WebAtmosphere # and everywhere else.
+var _effect: CompositorEffect # In Forward+: a SunshineAtmosphere. Its name is not a type here: web builds lack what it is made of, and naming it fills their console with errors at start-up.
+var _web: WebAtmosphere # Everywhere else.
 var _fog: bool = false # As they were at the start.
 var _clouds: bool = false
 var _light: Color = Color.WHITE
@@ -144,14 +146,14 @@ func _update() -> void:
 		_update_web(draw)
 		return
 	if draw and _effect == null:
-		_effect = SunshineAtmosphere.new()
+		_effect = (load(SUNSHINE) as GDScript).new()
 		draw_with(world_environment, _effect)
 	if _effect == null:
 		return
 	if draw:
 		_apply_look()
 	elif _effect.enabled:
-		_effect.colSunlight = _light # It gives the light this colour as it stops.
+		_effect.set("colSunlight", _light) # It gives the light this colour as it stops.
 	_effect.enabled = draw
 
 
@@ -184,14 +186,14 @@ func _apply_look() -> void:
 	if _effect == null or not _on or carried:
 		return
 	# Only what has changed: the air's tables are worked out again each time one of the first four is set.
-	if _effect.fltDensity != density:
-		_effect.fltDensity = density
-	if _effect.fltHaze != haze:
-		_effect.fltHaze = haze
-	if _effect.fltGlowFocus != glow_focus:
-		_effect.fltGlowFocus = glow_focus
-	if _effect.fltSunRadius != disc_radius:
-		_effect.fltSunRadius = disc_radius
-	_effect.fltBrightness = brightness
-	_effect.colTint = tint
-	_effect.colSunlight = sunlight
+	if _effect.get("fltDensity") != density:
+		_effect.set("fltDensity", density)
+	if _effect.get("fltHaze") != haze:
+		_effect.set("fltHaze", haze)
+	if _effect.get("fltGlowFocus") != glow_focus:
+		_effect.set("fltGlowFocus", glow_focus)
+	if _effect.get("fltSunRadius") != disc_radius:
+		_effect.set("fltSunRadius", disc_radius)
+	_effect.set("fltBrightness", brightness)
+	_effect.set("colTint", tint)
+	_effect.set("colSunlight", sunlight)
