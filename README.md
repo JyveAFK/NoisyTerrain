@@ -383,21 +383,22 @@ Press H in the demo to turn it on or off (`demo/atmosphere.gd`; there is no touc
 - In your own scene: add a `Compositor` to the `WorldEnvironment` and a `SunshineAtmosphere` to its effects. It finds the `DirectionalLight3D` itself;
   rotate that to change the time of day. It also colours the light: set `colSunlight` on the effect, not the light's own colour.
 - Turn the Environment's fog off with it, or distant land is hazed twice.
-- It draws its sky over the cloud ceiling, so the clouds do not show. Untick `clouds_enabled`, or their shadows stay on the ground.
+- It draws its sky over the cloud ceiling, so the painted clouds do not show (the SDF clouds below do). Untick `clouds_enabled`, or their shadows stay on the ground.
 - Water gets no haze, as it is drawn after it. This shows most on far water at sunset.
 - Keep its `LICENSE.txt` with it, and show that text in your game.
 
 ## SDF clouds (optional)
 
-`addons/SunshineSDF` draws clouds with real depth, which you can fly into and look down on, with their own sky, sun and haze. It is also from
+`addons/SunshineSDF` draws clouds with real depth, which you can fly into and look down on, and can draw their own sky, sun and haze. It is also from
 [SDFSunshine](https://github.com/JyveAFK/SDFSunshine). Press V in the demo to turn them on or off (`demo/sdf_clouds.gd`; there is no touch button).
 They need Forward+: web builds keep the painted sky and clouds. The terrain does not need them.
 
-- They replace the Sunshine atmosphere (H), which is the same air: turning one on turns the other off.
+- V and H work alone or together. V alone puts the clouds in the painted sky. With both on, the clouds draw the atmosphere themselves (`atmosphere_enabled`), with the look
+  set on the `Atmosphere` node: never run both effects at once, or distant land is hazed twice.
 - **Look and speed:** open `demo/sdf_clouds.tscn` and click its Clouds Resource. `coverage` is how much cloud there is, the layer's `cloud_floor` and `cloud_ceiling` are
   the heights, and the Quality group (`raymarch_resolution`, `max_steps`, `interlace`) trades looks for speed.
 - Their shadows darken the land on screen (`screen_space_shadow_strength`). The sharper kind needs a Godot build with light projectors.
-- In your own scene, turn the Environment's fog and `clouds_enabled` off with them, and send `origin_offset` on the driver when the terrain moves the world
+- In your own scene, turn `clouds_enabled` off with them, and the Environment's fog too if they draw the atmosphere. Send `origin_offset` on the driver when the terrain moves the world
   (`origin_shifted`), as the demo does.
 - Keep their `LICENSE.txt` files with them, and show that text in your game.
 

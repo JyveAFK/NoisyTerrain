@@ -118,11 +118,10 @@ world_environment = NodePath("../WorldEnvironment")
 sky = NodePath("../NoiseTerrainSky")
 sun = NodePath("../Sun")
 
-[node name="SdfClouds" type="Node" parent="." node_paths=PackedStringArray("world_environment", "terrain", "sky", "sun", "atmosphere")]
+[node name="SdfClouds" type="Node" parent="." node_paths=PackedStringArray("world_environment", "terrain", "sun", "atmosphere")]
 script = ExtResource("12_clouds")
 world_environment = NodePath("../WorldEnvironment")
 terrain = NodePath("../NoiseTerrain")
-sky = NodePath("../NoiseTerrainSky")
 sun = NodePath("../Sun")
 atmosphere = NodePath("../Atmosphere")
 

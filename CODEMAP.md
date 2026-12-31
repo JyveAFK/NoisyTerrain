@@ -112,7 +112,7 @@ The terrain does not need it. `noisy_water.gd` (`NoisyWater`) finds the terrain,
 - `about_page.gd` (`DemoAboutPage`): the about page: license, credits, and the licenses of Godot and its parts, which Godot lists itself.
   `about_text.gd` (`DemoAboutText`) holds copies of `LICENSE`, `CREDITS.md` and SunshineAtmosphere's license for it, as an exported game has none of these files: change both together.
 - `atmosphere.gd` (`DemoAtmosphere`): H: puts the Sunshine atmosphere in place of the painted sky, fog and clouds, and back. Its look is set on the node; `build_demo.gd` keeps those values.
-- `sdf_clouds.gd` (`DemoSdfClouds`) and `sdf_clouds.tscn`: V: puts the SDF clouds in place of the painted sky, fog and clouds, and back. The look and quality are in the scene.
+- `sdf_clouds.gd` (`DemoSdfClouds`) and `sdf_clouds.tscn`: V: puts the SDF clouds in place of the painted ones, and back. With H on too they draw the atmosphere themselves, with the look of its node. Their look and quality are in the scene.
 - `loading_cover.gd` (`DemoLoadingCover`): Compatibility only: hides the scene until the land is built and frames are steady.
 - `terrain_surfaces.tres`: the detailed ground that T turns on in the demo: which surfaces there are and where they go.
 - `impostor_lab.tscn` with `impostor_lab.gd` and `impostor_heat.gdshader`: compare impostor settings.

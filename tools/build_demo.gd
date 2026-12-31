@@ -1,6 +1,6 @@
 extends SceneTree
 ## Rebuilds demo/terrain_settings.tres and demo/demo.tscn. Changes made to them by hand are lost, except the look of the
-## Atmosphere node, which is carried over.
+## Atmosphere and SdfClouds nodes, which is carried over.
 ## Run: godot --headless -s tools/build_demo.gd
 
 
@@ -130,9 +130,9 @@ func _init() -> void:
 	clouds.name = "SdfClouds"
 	clouds.set_script(load("res://demo/sdf_clouds.gd")) # Off until V is pressed. Their look is in demo/sdf_clouds.tscn.
 	root.add_child(clouds)
+	_keep_look(clouds)
 	clouds.world_environment = world
 	clouds.terrain = terrain
-	clouds.sky = sky
 	clouds.sun = sun
 	clouds.atmosphere = atmosphere
 	label.clouds = clouds
@@ -159,16 +159,16 @@ func _init() -> void:
 	quit()
 
 
-## Copies what was set by hand on the Atmosphere node of the scene as it is now.
-func _keep_look(atmosphere: Node) -> void:
+## Copies what was set by hand on the same node of the scene as it is now.
+func _keep_look(node: Node) -> void:
 	var packed: PackedScene = load("res://demo/demo.tscn") as PackedScene
 	if packed == null:
 		return
 	var before: Node = packed.instantiate()
-	var was: Node = before.get_node_or_null("Atmosphere")
+	var was: Node = before.get_node_or_null(NodePath(node.name))
 	if was != null:
 		for property: Dictionary in was.get_property_list():
 			var usage: int = property["usage"]
 			if usage & PROPERTY_USAGE_SCRIPT_VARIABLE and usage & PROPERTY_USAGE_STORAGE and property["type"] != TYPE_OBJECT:
-				atmosphere.set(property["name"], was.get(property["name"]))
+				node.set(property["name"], was.get(property["name"]))
 	before.free()

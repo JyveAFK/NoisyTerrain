@@ -94,8 +94,6 @@ func press(key: Key) -> void:
 	elif key == KEY_T and terrain != null and terrain.start_stage == 3:
 		terrain.set_surface(detail if terrain.surface == null else null)
 	elif key == KEY_H and atmosphere != null:
-		if clouds != null and clouds.is_on(): # They have the same air.
-			clouds.switch()
 		atmosphere.switch()
 	elif key == KEY_V and clouds != null:
 		clouds.switch()
