@@ -7,6 +7,8 @@ extends Node
 ## Only one kind of clouds shows at a time: demo/hud.gd turns the SDF clouds (V) off for these, and the other way round.
 
 const SCENE: String = "res://demo/web_clouds.tscn"
+const AIR_HAZE: float = 1.35e-5 ## What the atmosphere's (H) clean air at sea level takes from green light, per metre,
+const DUST_HAZE: float = 4.44e-6 ## and its haze on a clear day. Both are 1 on the Atmosphere node.
 
 @export var terrain: NoiseTerrain
 @export var sun: DirectionalLight3D
@@ -52,6 +54,19 @@ func switch() -> void:
 			_clouds.fltResolutionScale = phone_resolution
 		add_child(_clouds)
 		_follow_origin()
+
+
+## Tells the clouds how hazy it is and where the water is, for their shadows.
+func _process(_delta: float) -> void:
+	if not _on or _clouds == null:
+		return
+	var environment: Environment = atmosphere.world_environment.environment
+	if atmosphere.is_on():
+		_clouds.fltShadowHaze = atmosphere.density * (AIR_HAZE + DUST_HAZE * atmosphere.haze)
+	else:
+		_clouds.fltShadowHaze = environment.fog_density if environment.fog_enabled else 0.0
+	_clouds.bolWater = true
+	_clouds.fltWaterHeight = terrain.settings.sea_level + terrain.settings.tide
 
 
 ## The clouds stay over the same land when the world is moved back to the middle.

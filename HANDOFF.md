@@ -770,8 +770,11 @@ Checked on Godot 4.8 with software rendering, NoisyWater against the simple wate
 
 `web_clouds` and `web_shared` come from WebSDFCloud (commit 74e7ceb). B turns them on, off at first, to compare with the painted clouds and the SDF clouds (V). They run on every renderer.
 
-- **Change to the copy** (put it in WebSDFCloud too, or it is lost when it is copied again): in `web_cloud_composite.gdshader`, Forward+ and Mobile turn the clouds' colours into light, and
+- **Changes to the copy** (put them in WebSDFCloud too, or they are lost when it is copied again): in `web_cloud_composite.gdshader`, Forward+ and Mobile turn the clouds' colours into light, and
   shadows likewise. Without it the clouds are washed out there; Compatibility is as it was.
+- **Shadows, haze and water** (also changes to the copy, in the same shader and `WebCloudRenderer.gd`): the shadows darken the finished picture, haze and all. So they fade with `fltShadowHaze`, which
+  `demo/web_clouds.gd` sets from the atmosphere (H) or the fog: without it, shadows punched dark holes in the haze on far mountains. Water is not in the depth texture, so with `bolWater` they lie on
+  the water at `fltWaterHeight`; without it they drew the shape of the ground below. The share is an estimate (haze 3 times as bright as land), checked at the demo's midday sun only.
 - **Set for this land** (`demo/web_clouds.tscn`, `demo/web_clouds.gd`): raised 1000 m, so their bases are at 2000 m as with the SDF clouds; full daylight at the demo sun's 1.3; shadows on, at 0.4.
 - **Phones:** LOW quality at 0.35 of the screen's size, as WebSDFCloud's README advises.
 - **With H at a low sun** the clouds stay brighter than the land, as they work out their own sunset.
