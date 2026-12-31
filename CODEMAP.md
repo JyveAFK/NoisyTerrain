@@ -93,6 +93,14 @@ A copy of the folder in [SDFSunshine](https://github.com/JyveAFK/SDFSunshine): m
 - `SunshineAtmosphere.gd`: a `CompositorEffect` that draws a sky, sun and distance haze, colours the sun's light and replaces the environment's sky.
 - `SunshineAtmosphere.glsl`: all its shaders. `LICENSE.txt` must stay with them.
 
+## `addons/web_atmosphere/` (optional sky, any renderer)
+
+The look of SunshineAtmosphere without compute shaders, for the web and phones. The terrain does not use it, only the demo (`demo/atmosphere.gd`).
+
+- `web_atmosphere.gd` (`WebAtmosphere`): the node: settings, the two small tables of the air (worked out in GDScript when the air changes), the sunlight's colour, and its sky in place of the Environment's.
+- `web_air.gdshaderinc`: the air along a ray, shared by the rest. `web_sky.gdshader`: sky and sun, also for reflections.
+- `web_haze.gdshaderinc`: the haze up to a distance, the glow's shadows, and undoing the tonemapper. `web_haze.gdshader` lays it over solid things (with care at anti-aliased edges), `web_haze_water.gdshader` over level water.
+
 ## `addons/SunshineSDF/` (optional clouds, Forward+ only)
 
 A copy of the folder in [SDFSunshine](https://github.com/JyveAFK/SDFSunshine), whose CODEMAP.md explains its files, with two small changes listed in HANDOFF.md ("SDF clouds in the demo").
@@ -116,7 +124,7 @@ They stand at the top of the project because their shaders are loaded by that pa
 - `touch_controls.gd` (`DemoTouchControls`): stick and buttons for phones and tablets; it moves `fly_camera.gd` and calls `press()` in `hud.gd`.
 - `about_page.gd` (`DemoAboutPage`): the about page: license, credits, and the licenses of Godot and its parts, which Godot lists itself.
   `about_text.gd` (`DemoAboutText`) holds copies of `LICENSE`, `CREDITS.md` and SunshineAtmosphere's license for it, as an exported game has none of these files: change both together.
-- `atmosphere.gd` (`DemoAtmosphere`): H: puts the Sunshine atmosphere in place of the painted sky, fog and clouds, and back. Its look is set on the node; `build_demo.gd` keeps those values.
+- `atmosphere.gd` (`DemoAtmosphere`): H: puts the atmosphere in place of the painted sky, fog and clouds, and back: SunshineAtmosphere in Forward+, WebAtmosphere elsewhere. Its look is set on the node; `build_demo.gd` keeps those values.
 - `sdf_clouds.gd` (`DemoSdfClouds`) and `sdf_clouds.tscn`: V: puts the SDF clouds in place of the painted ones, and back. With H on too they draw the atmosphere themselves, with the look of its node. Their look and quality are in the scene.
 - `web_clouds.gd` (`DemoWebClouds`) and `web_clouds.tscn`: B: puts the web clouds in place of the painted ones, and back. Their look and quality are in the scene. `hud.gd` sees to it that only one of V and B is on.
 - `loading_cover.gd` (`DemoLoadingCover`): Compatibility only: hides the scene until the land is built and frames are steady.
@@ -150,13 +158,14 @@ They stand at the top of the project because their shaders are loaded by that pa
 | `mesa_test.gd` | Mesas: off means no change, only in dry land, steps without breaks, squares split the other way (headless) |
 | `water_test.gd` | NoisyWater on the demo's terrain: which water shows, N, sea level and tide, depths, origin shifts (headless) |
 | `web_clouds_test.gd` | The web clouds: B, a restart, origin shifts (headless) |
+| `web_atmosphere_test.gd` | The web's atmosphere: H, sky, fog and sunlight given back, a restart, sound tables (headless, with `--rendering-method gl_compatibility`) |
 | `canyon_test.gd` | Canyons: off means no change, only lower dry land, dry floors, no breaks, long enough to follow (headless) |
 | `surface_pages_test.gd` | Ground tiles: no holes in flight, right lookup, nothing baked twice or moved by an origin shift (headless) |
 | `surface_terrain_test.gd` | Detailed ground on hills: tiles know the land, the tiles that are seen get asked for, no holes in flight (headless) |
 | `surface_bake_test.gd` | Ground surfaces: values baked unchanged, tiles meeting, recipes repeating, bumps the right way up (needs a display) |
 | `impostor_bench.gd`, `impostor_lab_shots.gd`, `surface_shots.gd`, `screenshot.gd` | Shading cost, lab shots, surface shots, demo shots (need a display) |
 
-Only `about_test.gd`, `water_test.gd`, `web_clouds_test.gd`, `no_threads_test.gd`, `mesa_test.gd`, `canyon_test.gd`, `kept_cells_test.gd`, `bake_cache_test.gd`, `impostor_mips_test.gd`, `surface_bake_test.gd`, `surface_pages_test.gd`, `surface_terrain_test.gd`, `field_test.gd`, `tree_mix_test.gd`, `tree_wait_test.gd`, `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
+Only `about_test.gd`, `water_test.gd`, `web_clouds_test.gd`, `web_atmosphere_test.gd`, `no_threads_test.gd`, `mesa_test.gd`, `canyon_test.gd`, `kept_cells_test.gd`, `bake_cache_test.gd`, `impostor_mips_test.gd`, `surface_bake_test.gd`, `surface_pages_test.gd`, `surface_terrain_test.gd`, `field_test.gd`, `tree_mix_test.gd`, `tree_wait_test.gd`, `view_priority_test.gd`, `tree_ground_test.gd`, `swap_test.gd` and `frame_rate_test.gd` fail with an exit code; for the rest, read the printed result.
 
 ## Using it in another project
 
@@ -198,7 +207,7 @@ there too.
 - **Look of rock, gravel, slabs, fine rock and grass:** the recipes in `surface_noise.gdshader` (raise `VERSION` in `surface_library.gd`), the colours in
   `get_gradient()`, sizes and placement in `demo/terrain_surfaces.tres` (the demo) and `demo/surface_test_layers.tres` (the test scene); then `surface_shots.gd` and `surface_bake_test.gd`.
 - **Something made by others comes in (texture, model, font, code):** `CREDITS.md` and `demo/about_text.gd`, then `about_test.gd`.
-- **The Sunshine atmosphere:** `demo/atmosphere.gd`; pictures with `screenshot.gd -- --atmosphere --sun=5`.
+- **The atmosphere:** `demo/atmosphere.gd`; pictures with `screenshot.gd -- --atmosphere --sun=5`, and with `--rendering-method gl_compatibility` for the web's. Then `web_atmosphere_test.gd`.
 - **The SDF clouds:** `demo/sdf_clouds.tscn` for the look, `demo/sdf_clouds.gd` for turning them on; pictures with `screenshot.gd -- --sdf-clouds`.
 - **The web clouds:** `demo/web_clouds.tscn` for the look, `demo/web_clouds.gd` for height, phones and turning them on; pictures with `screenshot.gd -- --web-clouds`. Then `web_clouds_test.gd`.
 - **Clouds:** `noise_terrain_sky.gd` and `clouds.gdshaderinc`.

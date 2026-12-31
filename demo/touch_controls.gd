@@ -2,7 +2,7 @@ class_name DemoTouchControls
 extends Control
 ## Buttons on the screen for phones and tablets, after BubbleCity's: a stick under the left thumb, wherever it lands, to fly;
 ## Up, Down and Fast under the right one; a drag anywhere else to look round; and along the right edge what
-## the keys T, M, C, B, F3 and L do. They come up once the screen is touched and go when a key or a real mouse button is pressed.
+## the keys T, M, C, B, F3, L and H do. They come up once the screen is touched and go when a key or a real mouse button is pressed.
 
 @export var camera: Camera3D
 ## The demo's text, which also does what the small buttons ask.
@@ -22,11 +22,12 @@ const TEXT_SIZE: float = 22.0
 const TAP_RADIUS: float = 40.0
 const TAP_FIRST: Vector2 = Vector2(60.0, 52.0) ## From the top right corner.
 const TAP_STEP: float = 84.0
+const TAP_ROWS: int = 6
 ## Held down: name -> [from the bottom right corner, radius].
 const HELD: Dictionary[String, Array] = {
 	"Up": [Vector2(130.0, 330.0), 72.0], "Down": [Vector2(130.0, 145.0), 72.0], "Fast": [Vector2(310.0, 145.0), 72.0]}
-## Tapped: name -> the key that does the same.
-const TAPPED: Dictionary[String, Key] = {"Detail": KEY_T, "Mesas": KEY_M, "Canyons": KEY_C, "Clouds": KEY_B, "Text": KEY_F3, "About": KEY_L}
+## Tapped: name -> the key that does the same. After TAP_ROWS of them a second column starts, left of the first.
+const TAPPED: Dictionary[String, Key] = {"Detail": KEY_T, "Mesas": KEY_M, "Canyons": KEY_C, "Clouds": KEY_B, "Text": KEY_F3, "About": KEY_L, "Air": KEY_H}
 
 ## Kept while the scene starts again.
 static var touched: bool = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
@@ -57,7 +58,10 @@ func _unit() -> float:
 func _place(button: String) -> Vector2:
 	if HELD.has(button):
 		return size - (HELD[button][0] as Vector2) * _unit()
-	return Vector2(size.x - TAP_FIRST.x * _unit(), (TAP_FIRST.y + TAP_STEP * float(TAPPED.keys().find(button))) * _unit())
+	var number: int = TAPPED.keys().find(button)
+	@warning_ignore("integer_division")
+	var column: int = number / TAP_ROWS
+	return Vector2(size.x - (TAP_FIRST.x + TAP_STEP * float(column)) * _unit(), (TAP_FIRST.y + TAP_STEP * float(number % TAP_ROWS)) * _unit())
 
 
 func _radius(button: String) -> float:

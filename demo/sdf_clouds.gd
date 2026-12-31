@@ -60,7 +60,7 @@ func is_on() -> bool:
 
 
 func switch() -> void:
-	if not DemoAtmosphere.is_possible():
+	if not DemoAtmosphere.has_compute_effects():
 		return
 	_on = not _on
 	if not _on:

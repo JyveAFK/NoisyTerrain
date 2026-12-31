@@ -14,6 +14,11 @@ https://github.com/JyveAFK/SDFSunshine
 https://github.com/Bonkahe/SunshineClouds3
 https://ebruneton.github.io/precomputed_atmospheric_scattering/
 
+## WebAtmosphere
+
+The same sky, sun and haze for the web, phones and other renderers (`addons/web_atmosphere`). It follows SunshineAtmosphere, so the same licenses apply, and its LICENSE.txt must stay with it. The way it adds up the air is after Sebastien Hillaire's paper "A Scalable and Production Ready Sky and Atmosphere Rendering Technique", Computer Graphics Forum, volume 39, number 4, 2020.
+https://sebh.github.io/publications/
+
 ## SunshineSDF
 
 The clouds that V turns on in the demo (`addons/SunshineSDF`), also from SDFSunshine and made from the same two works, so the same licenses apply. Its LICENSE.txt files must stay with it.
