@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://xhexhor1qgpt"
+path="res://.godot/imported/SunshineSDFRaymarch.glsl-f960d7c9deed4efffadec685de7d746a.res"
+
+[deps]
+
+source_file="res://addons/SunshineSDF/Compute/SunshineSDFRaymarch.glsl"
+dest_files=["res://.godot/imported/SunshineSDFRaymarch.glsl-f960d7c9deed4efffadec685de7d746a.res"]
+
+[params]
+

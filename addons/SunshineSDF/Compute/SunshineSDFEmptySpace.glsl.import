@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://fousci6b0fus"
+path="res://.godot/imported/SunshineSDFEmptySpace.glsl-9c6d1cb58b01024b14055af2e3b469ba.res"
+
+[deps]
+
+source_file="res://addons/SunshineSDF/Compute/SunshineSDFEmptySpace.glsl"
+dest_files=["res://.godot/imported/SunshineSDFEmptySpace.glsl-9c6d1cb58b01024b14055af2e3b469ba.res"]
+
+[params]
+

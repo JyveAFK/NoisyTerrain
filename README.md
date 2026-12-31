@@ -387,6 +387,20 @@ Press H in the demo to turn it on or off (`demo/atmosphere.gd`; there is no touc
 - Water gets no haze, as it is drawn after it. This shows most on far water at sunset.
 - Keep its `LICENSE.txt` with it, and show that text in your game.
 
+## SDF clouds (optional)
+
+`addons/SunshineSDF` draws clouds with real depth, which you can fly into and look down on, with their own sky, sun and haze. It is also from
+[SDFSunshine](https://github.com/JyveAFK/SDFSunshine). Press V in the demo to turn them on or off (`demo/sdf_clouds.gd`; there is no touch button).
+They need Forward+: web builds keep the painted sky and clouds. The terrain does not need them.
+
+- They replace the Sunshine atmosphere (H), which is the same air: turning one on turns the other off.
+- **Look and speed:** open `demo/sdf_clouds.tscn` and click its Clouds Resource. `coverage` is how much cloud there is, the layer's `cloud_floor` and `cloud_ceiling` are
+  the heights, and the Quality group (`raymarch_resolution`, `max_steps`, `interlace`) trades looks for speed.
+- Their shadows darken the land on screen (`screen_space_shadow_strength`). The sharper kind needs a Godot build with light projectors.
+- In your own scene, turn the Environment's fog and `clouds_enabled` off with them, and send `origin_offset` on the driver when the terrain moves the world
+  (`origin_shifted`), as the demo does.
+- Keep their `LICENSE.txt` files with them, and show that text in your game.
+
 ## Renderers and web
 
 One project runs on Forward+, Mobile and Compatibility (OpenGL / WebGL). Nothing is reduced on

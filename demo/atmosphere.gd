@@ -73,6 +73,16 @@ static func is_possible() -> bool:
 	return RenderingServer.get_current_rendering_method() == "forward_plus"
 
 
+## Adds an effect to those the camera draws with, unless it is there already.
+static func draw_with(world: WorldEnvironment, effect: CompositorEffect) -> void:
+	if world.compositor == null:
+		world.compositor = Compositor.new()
+	var effects: Array[CompositorEffect] = world.compositor.compositor_effects
+	if not effects.has(effect):
+		effects.append(effect)
+		world.compositor.compositor_effects = effects
+
+
 func is_on() -> bool:
 	return _on
 
@@ -85,9 +95,7 @@ func switch() -> void:
 	if _on:
 		if _effect == null:
 			_effect = SunshineAtmosphere.new()
-			var compositor: Compositor = Compositor.new()
-			compositor.compositor_effects = [_effect]
-			world_environment.compositor = compositor
+			draw_with(world_environment, _effect)
 		_fog = environment.fog_enabled
 		_clouds = sky.clouds_enabled
 		_light = sun.light_color

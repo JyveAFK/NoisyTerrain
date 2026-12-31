@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://noyhqm1v34ke"
+path="res://.godot/imported/AtmospherePrecompute.glsl-817820de8758fb9acf1d4bc93e23ef29.res"
+
+[deps]
+
+source_file="res://addons/SunshineSDF/Compute/atmosphere/AtmospherePrecompute.glsl"
+dest_files=["res://.godot/imported/AtmospherePrecompute.glsl-817820de8758fb9acf1d4bc93e23ef29.res"]
+
+[params]
+

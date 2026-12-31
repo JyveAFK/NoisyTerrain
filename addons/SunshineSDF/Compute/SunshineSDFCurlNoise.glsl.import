@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://uldrq0yjw4q6"
+path="res://.godot/imported/SunshineSDFCurlNoise.glsl-f13d5da8749186af3a8163bdf4adc7d8.res"
+
+[deps]
+
+source_file="res://addons/SunshineSDF/Compute/SunshineSDFCurlNoise.glsl"
+dest_files=["res://.godot/imported/SunshineSDFCurlNoise.glsl-f13d5da8749186af3a8163bdf4adc7d8.res"]
+
+[params]
+

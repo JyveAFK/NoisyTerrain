@@ -724,4 +724,28 @@ Checked on Godot 4.8 with software rendering: two views off, on, at a low sun an
 and changes nothing; `about_test`. No warnings from the addon. Not checked: speed on a real GPU, an export.
 
 - **Look:** set on the demo's `Atmosphere` node, not as an effect saved in the scene: that would also be made, and complain, in Compatibility.
-- **Known limits:** it draws before see-through things, so water gets no haze: far water stands out dark at sunset. No clouds with it.
+- **Known limits:** it draws before see-through things, so water gets no haze: far water stands out dark at sunset. No clouds with it: for those, see the next section.
+
+## SDF clouds in the demo (31 Dec 2026)
+
+`addons/SunshineSDF` comes from SDFSunshine (commit f542edb). V turns it on, off at first, so the two skies can be compared; H and V each turn the other off,
+as both bring the same air. While on, the fog and the painted clouds with their shadows are off, as with H.
+
+**Changes to the copy** (put them in SDFSunshine too, or they are lost when it is copied again), both in `SunshineSDF.gd`:
+
+- `_render_callback()` runs the versions without MSAA when `effect_callback_type` is "post transparent", as Godot has resolved the picture by then. `demo/sdf_clouds.tscn`
+  uses that type, because water is see-through: drawn before it, as the addon does by itself, lakes and sea show right through clouds you look down on.
+  Water also gets haze this way, by the distance of the ground below it.
+- Whole-number divisions that drop the remainder on purpose are marked, so they give no warnings. The addon still uses `:=`.
+
+**How it is put together**
+
+- Nothing of the addon is loaded until V is first pressed: it is 6 MB, and makes 3D noise textures as it loads. So `demo/sdf_clouds.gd` does not name its classes as types.
+- In `demo/sdf_clouds.tscn`, `effect_callback_type` must stand after `script`: the script sets it as it starts.
+- `coverage` is 0.4 where the addon has 0.611, which over this land is a solid grey ceiling. The rest is as in the addon.
+- Shadows are the screen space kind. The other needs a Godot build with directional light projectors.
+- An exported game holds the addon even on the web, where it is never used. An export filter can leave `addons/SunshineSDF` and `demo/sdf_clouds.tscn` out there.
+
+Checked on Godot 4.8 with software rendering: views from the ground, from above and at a low sun; V, H and off in every order, with the light, fog and painted clouds
+back as they were; the origin moving; a restart with the clouds on; Compatibility, where V does nothing and the addon is not loaded; `about_test`. Not checked: speed and
+the pause at the first V on a real GPU, the clouds in motion, an export. The demo's text shows the graphics card's time per frame, to compare off, H and V.

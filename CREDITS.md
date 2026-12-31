@@ -1,6 +1,6 @@
 # Credits
 
-What NoisyTerrain uses that was made by others. The land, trees, ground textures and clouds are all made by its own code.
+What NoisyTerrain uses that was made by others. The land, trees, ground textures and its usual clouds are all made by its own code.
 
 ## Godot Engine
 
@@ -13,6 +13,11 @@ The sky, sun and haze that H turns on in the demo (`addons/SunshineAtmosphere`),
 https://github.com/JyveAFK/SDFSunshine
 https://github.com/Bonkahe/SunshineClouds3
 https://ebruneton.github.io/precomputed_atmospheric_scattering/
+
+## SunshineSDF
+
+The clouds that V turns on in the demo (`addons/SunshineSDF`), also from SDFSunshine and made from the same two works, so the same licenses apply. Its LICENSE.txt files must stay with it.
+https://github.com/JyveAFK/SDFSunshine
 
 ## Hash Functions for GPU Rendering
 

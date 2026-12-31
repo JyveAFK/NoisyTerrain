@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://hg12ve4ivpob"
+path="res://.godot/imported/SunshineSDFReflection.glsl-aee6046781e1febb44241e156d68a1d2.res"
+
+[deps]
+
+source_file="res://addons/SunshineSDF/Compute/SunshineSDFReflection.glsl"
+dest_files=["res://.godot/imported/SunshineSDFReflection.glsl-aee6046781e1febb44241e156d68a1d2.res"]
+
+[params]
+
