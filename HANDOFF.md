@@ -723,4 +723,5 @@ changes the light. While it is on, `demo/atmosphere.gd` turns off the fog (or la
 Checked on Godot 4.8 with software rendering: two views off, on, at a low sun and off again; H kept over a restart with M; Compatibility says it needs Forward+
 and changes nothing; `about_test`. No warnings from the addon. Not checked: speed on a real GPU, an export.
 
+- **Look:** set on the demo's `Atmosphere` node, not as an effect saved in the scene: that would also be made, and complain, in Compatibility.
 - **Known limits:** it draws before see-through things, so water gets no haze: far water stands out dark at sunset. No clouds with it.

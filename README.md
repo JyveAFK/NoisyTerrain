@@ -378,7 +378,7 @@ clouds in your own scene, give your Sky a ShaderMaterial with `shaders/sky_cloud
 ## Sunshine atmosphere (optional)
 
 `addons/SunshineAtmosphere` is a sky, sun and distance haze worked out from the air, from [SDFSunshine](https://github.com/JyveAFK/SDFSunshine).
-Press H in the demo to turn it on or off (`demo/atmosphere.gd`; there is no touch button). It needs Forward+: web builds keep the painted sky. The terrain does not need it.
+Press H in the demo to turn it on or off (`demo/atmosphere.gd`; there is no touch button). Its look is set on the demo's `Atmosphere` node. It needs Forward+: web builds keep the painted sky. The terrain does not need it.
 
 - In your own scene: add a `Compositor` to the `WorldEnvironment` and a `SunshineAtmosphere` to its effects. It finds the `DirectionalLight3D` itself;
   rotate that to change the time of day. It also colours the light: set `colSunlight` on the effect, not the light's own colour.
