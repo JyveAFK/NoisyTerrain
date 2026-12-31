@@ -401,6 +401,19 @@ They need Forward+: web builds keep the painted sky and clouds. The terrain does
   (`origin_shifted`), as the demo does.
 - Keep their `LICENSE.txt` files with them, and show that text in your game.
 
+## NoisyWater (optional)
+
+`addons/noisy_water` is water with rolling waves, clear shallows, light on the lake bed and foam along the shore, from
+[NoisyWater](https://github.com/JyveAFK/NoisyWater), where all its settings are explained. The demo uses it, in every renderer. Press N to compare it with the
+terrain's own simple water (there is no touch button).
+
+- In your own scene: copy the folder and add a `NoisyWater` node. It finds the terrain, hides the terrain's own water and fills at `sea_level` plus `tide`.
+  Hide or remove the node and the simple water is back. Without the folder the terrain works as before.
+- The demo uses the LAKE preset. For a coast with rollers, choose SEA.
+- It costs more than the simple water, which stays the choice for slow devices: it copies the screen once a frame and, except on the web and phones, mirrors
+  the scene (`reflections`).
+- With the Sunshine atmosphere (H), far water stands out darker than the simple water does: see above.
+
 ## Renderers and web
 
 One project runs on Forward+, Mobile and Compatibility (OpenGL / WebGL). Nothing is reduced on

@@ -749,3 +749,16 @@ as both bring the same air. While on, the fog and the painted clouds with their 
 Checked on Godot 4.8 with software rendering: views from the ground, from above and at a low sun; V, H and off in every order, with the light, fog and painted clouds
 back as they were; the origin moving; a restart with the clouds on; Compatibility, where V does nothing and the addon is not loaded; `about_test`. Not checked: speed and
 the pause at the first V on a real GPU, the clouds in motion, an export. The demo's text shows the graphics card's time per frame, to compare off, H and V.
+
+## NoisyWater in the demo (31 Dec 2026)
+
+`addons/noisy_water` is an unchanged copy from NoisyWater (commit e5c0bcb). It takes the place of the terrain's own water in the demo, on every renderer; N changes back.
+`water.gdshader` and the terrain's `water` setting stay, for games without NoisyWater and for slow devices.
+
+- **Preset:** LAKE, as most water in the demo is lakes. SEA has 0.5 m swells and waves that roll up the beach.
+- **With the SDF clouds (V):** it writes depth, so clouds and haze go by the distance of the water, not of the ground below it.
+- **With the atmosphere (H):** drawn after it, so it gets no haze, as the simple water. Far water is darker than before at sunset, as no hazed ground shows through.
+- **Underwater view:** not seen in the demo, because its camera stays 3 m above the water.
+
+Checked on Godot 4.8 with software rendering, NoisyWater against the simple water: a shore and the start view in Forward+ and desktop Compatibility, with H at a low sun and with V;
+`water_test`, `about_test`. Not checked: speed on a real GPU, a browser or phone, an export.
