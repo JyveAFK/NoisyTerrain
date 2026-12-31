@@ -126,6 +126,17 @@ func _init() -> void:
 	atmosphere.sun = sun
 	label.atmosphere = atmosphere
 
+	var clouds: Node = Node.new()
+	clouds.name = "SdfClouds"
+	clouds.set_script(load("res://demo/sdf_clouds.gd")) # Off until V is pressed. Their look is in demo/sdf_clouds.tscn.
+	root.add_child(clouds)
+	clouds.world_environment = world
+	clouds.terrain = terrain
+	clouds.sky = sky
+	clouds.sun = sun
+	clouds.atmosphere = atmosphere
+	label.clouds = clouds
+
 	var cover: CanvasLayer = CanvasLayer.new()
 	cover.name = "LoadingCover"
 	cover.set_script(load("res://demo/loading_cover.gd"))
@@ -133,7 +144,7 @@ func _init() -> void:
 	cover.terrain = terrain
 	cover.camera = camera
 
-	for node: Node in [terrain, sun, world, sky, camera, layer, label, touch, about, atmosphere, cover]:
+	for node: Node in [terrain, sun, world, sky, camera, layer, label, touch, about, atmosphere, clouds, cover]:
 		node.owner = root
 	var scene: PackedScene = PackedScene.new()
 	print("pack: ", scene.pack(root))

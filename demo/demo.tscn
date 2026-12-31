@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://demo/loading_cover.gd" id="9_cover"]
 [ext_resource type="Script" path="res://demo/about_page.gd" id="10_about"]
 [ext_resource type="Script" path="res://demo/atmosphere.gd" id="11_air"]
+[ext_resource type="Script" path="res://demo/sdf_clouds.gd" id="12_clouds"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_xm42s"]
 shader = ExtResource("3_onvmd")
@@ -82,7 +83,7 @@ terrain = NodePath("../NoiseTerrain")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 
-[node name="Info" type="Label" parent="HUD" node_paths=PackedStringArray("terrain", "camera", "about", "atmosphere")]
+[node name="Info" type="Label" parent="HUD" node_paths=PackedStringArray("terrain", "camera", "about", "atmosphere", "clouds")]
 offset_left = 12.0
 offset_top = 8.0
 offset_right = 12.0
@@ -95,6 +96,7 @@ camera = NodePath("../../FlyCamera")
 detail = ExtResource("7_tdg64")
 about = NodePath("../../About")
 atmosphere = NodePath("../../Atmosphere")
+clouds = NodePath("../../SdfClouds")
 
 [node name="Touch" type="Control" parent="HUD" node_paths=PackedStringArray("camera", "hud", "about")]
 layout_mode = 3
@@ -113,6 +115,14 @@ script = ExtResource("11_air")
 world_environment = NodePath("../WorldEnvironment")
 sky = NodePath("../NoiseTerrainSky")
 sun = NodePath("../Sun")
+
+[node name="SdfClouds" type="Node" parent="." node_paths=PackedStringArray("world_environment", "terrain", "sky", "sun", "atmosphere")]
+script = ExtResource("12_clouds")
+world_environment = NodePath("../WorldEnvironment")
+terrain = NodePath("../NoiseTerrain")
+sky = NodePath("../NoiseTerrainSky")
+sun = NodePath("../Sun")
+atmosphere = NodePath("../Atmosphere")
 
 [node name="LoadingCover" type="CanvasLayer" parent="." node_paths=PackedStringArray("terrain", "camera")]
 script = ExtResource("9_cover")

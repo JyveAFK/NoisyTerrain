@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://addons/SunshineSDF/SunshineSDFDriver.gd" id="1_driver"]
+[ext_resource type="Script" path="res://addons/SunshineSDF/SunshineSDF.gd" id="2_clouds"]
+[ext_resource type="Script" path="res://addons/SunshineSDF/Resources/SunshineSDFCloudLayer.gd" id="3_layer"]
+
+[sub_resource type="Resource" id="layer"]
+script = ExtResource("3_layer")
+
+[sub_resource type="CompositorEffect" id="clouds"]
+script = ExtResource("2_clouds")
+effect_callback_type = 4
+coverage = 0.4
+layers = Array[ExtResource("3_layer")]([SubResource("layer")])
+cloud_shadow_mode = 1
+
+[node name="SdfClouds" type="Node"]
+script = ExtResource("1_driver")
+clouds_resource = SubResource("clouds")
+iterate_wind_in_game = true

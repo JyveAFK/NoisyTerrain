@@ -33,6 +33,11 @@ func _run() -> void:
 	_check(_same("res://CREDITS.md", DemoAboutText.CREDITS), "the credits are the same as CREDITS.md")
 	_check(_same("res://addons/SunshineAtmosphere/LICENSE.txt", DemoAboutText.SUNSHINE_ATMOSPHERE) and DemoAboutPage.text_of(0).contains(
 		DemoAboutText.SUNSHINE_ATMOSPHERE), "the license of SunshineAtmosphere is the same as in its folder, and shown")
+	var sdf_shown: bool = true
+	for path: String in ["res://addons/SunshineSDF/LICENSE.txt", "res://addons/SunshineSDF/Compute/atmosphere/LICENSE.txt"]:
+		for line: String in FileAccess.get_file_as_string(path).split("\n", false):
+			sdf_shown = sdf_shown and DemoAboutText.SUNSHINE_ATMOSPHERE.contains(line.strip_edges())
+	_check(sdf_shown, "every line of the licenses of SunshineSDF is shown with it")
 	var parts: String = DemoAboutPage.text_of(2)
 	var missing: int = 0
 	var licenses: Dictionary = Engine.get_license_info()
