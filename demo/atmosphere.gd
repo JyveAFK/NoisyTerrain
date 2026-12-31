@@ -3,7 +3,8 @@ extends Node
 ## Turns the Sunshine atmosphere (addons/SunshineAtmosphere) on and off in the demo, with H: a sky, sun and distance haze worked out
 ## from the air, in place of the painted sky and the fog. Forward+ only.
 ##
-## It draws its own sky over the cloud ceiling, so while it is on the clouds go, and their shadows with them.
+## It draws its own sky over the cloud ceiling, so while it is on the painted clouds go, and their shadows with them. The SDF clouds
+## (V, demo/sdf_clouds.gd) can be on with it.
 ## The look is set here, and can be changed while it is on. The time of day is the angle of the Sun node.
 
 @export var world_environment: WorldEnvironment
@@ -49,24 +50,34 @@ extends Node
 		disc_radius = value
 		_apply_look()
 
+## Sent when it is turned on or off, or its look changes.
+signal changed
+
 static var _on: bool = false # Kept while the scene starts again.
 
+## True while the SDF clouds (V) are on: they draw this air themselves then, in one go with the clouds, so that the haze is not
+## laid over the land twice. Set by DemoSdfClouds.
+var carried: bool = false:
+	set(value):
+		carried = value
+		_update()
+
 var _effect: SunshineAtmosphere
-var _fog: bool = false # As they were before it was turned on.
+var _fog: bool = false # As they were at the start.
 var _clouds: bool = false
 var _light: Color = Color.WHITE
 
 
 func _ready() -> void:
-	if _on:
-		_on = false
-		switch()
+	_fog = world_environment.environment.fog_enabled
+	_clouds = sky.clouds_enabled
+	_light = sun.light_color
+	_update()
 
 
 ## The scene's Environment is kept when the scene starts again, so it is left as it was found.
 func _exit_tree() -> void:
-	if _on:
-		world_environment.environment.fog_enabled = _fog
+	world_environment.environment.fog_enabled = _fog
 
 
 static func is_possible() -> bool:
@@ -91,26 +102,41 @@ func switch() -> void:
 	if not is_possible():
 		return
 	_on = not _on
-	var environment: Environment = world_environment.environment
-	if _on:
-		if _effect == null:
-			_effect = SunshineAtmosphere.new()
-			draw_with(world_environment, _effect)
-		_fog = environment.fog_enabled
-		_clouds = sky.clouds_enabled
-		_light = sun.light_color
-		environment.fog_enabled = false # The haze takes its place.
-		sky.clouds_enabled = false
+	_update()
+	changed.emit()
+
+
+## The Sun node's own colour, from before anything changed it.
+func get_plain_light() -> Color:
+	return _light
+
+
+## Whether the effect itself is drawing, and not the SDF clouds in its place.
+func is_drawing() -> bool:
+	return _effect != null and _effect.enabled
+
+
+func _update() -> void:
+	if not is_node_ready() and not is_inside_tree():
+		return
+	world_environment.environment.fog_enabled = _fog and not _on # The haze takes its place.
+	sky.clouds_enabled = _clouds and not _on and not carried
+	var draw: bool = _on and not carried
+	if draw and _effect == null:
+		_effect = SunshineAtmosphere.new()
+		draw_with(world_environment, _effect)
+	if _effect == null:
+		return
+	if draw:
 		_apply_look()
-	else:
-		environment.fog_enabled = _fog
-		sky.clouds_enabled = _clouds
+	elif _effect.enabled:
 		_effect.colSunlight = _light # It gives the light this colour as it stops.
-	_effect.enabled = _on
+	_effect.enabled = draw
 
 
 func _apply_look() -> void:
-	if _effect == null or not _on:
+	changed.emit()
+	if _effect == null or not _on or carried:
 		return
 	# Only what has changed: the air's tables are worked out again each time one of the first four is set.
 	if _effect.fltDensity != density:

@@ -728,8 +728,11 @@ and changes nothing; `about_test`. No warnings from the addon. Not checked: spee
 
 ## SDF clouds in the demo (31 Dec 2026)
 
-`addons/SunshineSDF` comes from SDFSunshine (commit f542edb). V turns it on, off at first, so the two skies can be compared; H and V each turn the other off,
-as both bring the same air. While on, the fog and the painted clouds with their shadows are off, as with H.
+`addons/SunshineSDF` comes from SDFSunshine (commit f542edb). V turns it on, off at first, to compare. The painted clouds and their shadows are off while it is on.
+
+**V and H together** (Jyve, 31 Dec 2026: each key only its own effect). Both addons have the same air built in, so the two effects never draw at once. V alone runs the clouds
+with `atmosphere_enabled` off, in the painted sky with its fog and sunlight. With both on, SunshineAtmosphere stops (`carried`) and the clouds draw the air, with the settings
+of the `Atmosphere` node. The addon's ambient colours are meant for the air's blue light and look brown without it, so V alone has its own on the `SdfClouds` node.
 
 **Changes to the copy** (put them in SDFSunshine too, or they are lost when it is copied again), both in `SunshineSDF.gd`:
 
@@ -746,6 +749,6 @@ as both bring the same air. While on, the fog and the painted clouds with their 
 - Shadows are the screen space kind. The other needs a Godot build with directional light projectors.
 - An exported game holds the addon even on the web, where it is never used. An export filter can leave `addons/SunshineSDF` and `demo/sdf_clouds.tscn` out there.
 
-Checked on Godot 4.8 with software rendering: views from the ground, from above and at a low sun; V, H and off in every order, with the light, fog and painted clouds
+Checked on Godot 4.8 with software rendering: views from the ground, from above and at a low sun; all four combinations of V and H, with the light, fog and painted clouds
 back as they were; the origin moving; a restart with the clouds on; Compatibility, where V does nothing and the addon is not loaded; `about_test`. Not checked: speed and
 the pause at the first V on a real GPU, the clouds in motion, an export. The demo's text shows the graphics card's time per frame, to compare off, H and V.
