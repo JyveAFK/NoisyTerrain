@@ -2,7 +2,7 @@ class_name DemoTouchControls
 extends Control
 ## Buttons on the screen for phones and tablets, after BubbleCity's: a stick under the left thumb, wherever it lands, to fly;
 ## Up, Down and Fast under the right one; a drag anywhere else to look round; and along the right edge what
-## the keys T, M, C, B, F3, L and H do. They come up once the screen is touched and go when a key or a real mouse button is pressed.
+## the keys T, M, C, B, F3, L, H, R and K do. They come up once the screen is touched and go when a key or a real mouse button is pressed.
 
 @export var camera: Camera3D
 ## The demo's text, which also does what the small buttons ask.
@@ -27,7 +27,7 @@ const TAP_ROWS: int = 6
 const HELD: Dictionary[String, Array] = {
 	"Up": [Vector2(130.0, 330.0), 72.0], "Down": [Vector2(130.0, 145.0), 72.0], "Fast": [Vector2(310.0, 145.0), 72.0]}
 ## Tapped: name -> the key that does the same. After TAP_ROWS of them a second column starts, left of the first.
-const TAPPED: Dictionary[String, Key] = {"Detail": KEY_T, "Mesas": KEY_M, "Canyons": KEY_C, "Clouds": KEY_B, "Text": KEY_F3, "About": KEY_L, "Air": KEY_H}
+const TAPPED: Dictionary[String, Key] = {"Detail": KEY_T, "Mesas": KEY_M, "Canyons": KEY_C, "Clouds": KEY_B, "Text": KEY_F3, "About": KEY_L, "Air": KEY_H, "Rain": KEY_R, "Storm": KEY_K}
 
 ## Kept while the scene starts again.
 static var touched: bool = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")

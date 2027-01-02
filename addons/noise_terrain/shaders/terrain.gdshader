@@ -10,6 +10,7 @@ shader_type spatial;
 #include "tree_fade.gdshaderinc"
 #include "cell_ease.gdshaderinc"
 #include "fields.gdshaderinc"
+#include "wet.gdshaderinc"
 
 uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D detail_normal : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -38,6 +39,8 @@ varying vec3 world_pos;
 varying vec3 world_normal;
 varying float sun_shade;
 varying float under_trees; // Shade from the trees round this point.
+varying float wet_gloss; // How much the sun shines back from wet ground, and how smooth that is.
+varying float wet_rough;
 varying float tree_shadow; // Long shadows of trees, for past the real ones.
 
 // How many levels coarser the shown cell across each edge is (z-, z+, x-, x+); set per cell
@@ -220,6 +223,16 @@ void fragment() {
 	colour *= tree_shade(under_trees, world_pos, -VERTEX.z);
 	colour *= mix(1.0, 0.55, smoothstep(sea_level, sea_level - 5.0, h)); // Wet ground under water.
 
+	float wet = 0.0;
+	float puddle = 0.0;
+	if (rain_on) {
+		wet = ground_wetness(world_pos) * (1.0 - 0.85 * snow);
+		puddle = puddles_at(wet, normalize(world_normal).y, mix(n_mid, n_big, 0.3) + (n_fine - 0.5) * 0.45) * (1.0 - snow);
+		// Water fills the pores: darker, and its own colour comes out more.
+		float grey = dot(colour, vec3(0.2126, 0.7152, 0.0722));
+		colour = max(mix(vec3(grey), colour, 1.0 + 0.25 * wet), vec3(0.0)) * (1.0 - wet_darkness * wet);
+		colour *= 1.0 - 0.45 * puddle;
+	}
 	ALBEDO = scene_colour(colour);
 	ROUGHNESS = mix(0.95, 0.55, snow);
 	SPECULAR = 0.2;
@@ -239,6 +252,16 @@ void fragment() {
 		ALBEDO = mix(ALBEDO, surface_find(xz, level, spot).z == level ? vec3(0.0, 0.3, 0.0) : vec3(0.8, 0.0, 0.0), 0.75 * step(length(xz - surface_centre), surface_reach));
 	}
 #endif
+	wet_gloss = 0.0;
+	if (wet > 0.0) {
+		// What it mirrors is the sky, which the clouds overhead hide.
+		float open_sky = rain_open_sky(world_pos);
+		ROUGHNESS = mix(mix(ROUGHNESS, 0.6, wet), 0.08, puddle);
+		SPECULAR = mix(mix(SPECULAR, 0.16, wet), 0.5, puddle) * mix(1.0, mix(open_sky, max(open_sky, 0.4), puddle), wet);
+		n = normalize(mix(n, vec3(0.0, 1.0, 0.0), 0.9 * puddle));
+		wet_gloss = wet * rain_sunlight(world_pos, normalize(sun_direction));
+		wet_rough = mix(0.42, 0.16, puddle);
+	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 
 	vec3 world = world_pos + vec3(world_origin.x, 0.0, world_origin.y);
@@ -249,4 +272,14 @@ void fragment() {
 void light() {
 	float shade = LIGHT_IS_DIRECTIONAL ? sun_shade : 1.0;
 	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI * shade;
+	if (wet_gloss > 0.0 && LIGHT_IS_DIRECTIONAL) {
+		// Dry ground has no glint of its own here; wet ground shines toward the sun.
+		vec3 halfway = normalize(LIGHT + VIEW);
+		float a2 = wet_rough * wet_rough * wet_rough * wet_rough;
+		float spread = clamp(dot(NORMAL, halfway), 0.0, 1.0);
+		float peak = spread * spread * (a2 - 1.0) + 1.0;
+		float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(VIEW, halfway), 0.0, 1.0), 5.0);
+		float glint = a2 / (PI * peak * peak) * fresnel * 0.25 / max(mix(1.0, dot(NORMAL, VIEW), 0.7), 0.1);
+		SPECULAR_LIGHT += min(glint, 4.0) * clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR * shade * wet_gloss;
+	}
 }

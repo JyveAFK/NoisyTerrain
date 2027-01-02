@@ -823,3 +823,20 @@ Jyve's browser, about 1920 x 965: 60 fps without the web clouds, 12 to 13 with t
 - **The flat grey-green patches with H on** are the atmosphere's own sky between the clouds. Far clouds fade to a fixed light blue, not to that sky's colour, which makes it stand out.
 
 Not checked: a browser, a real GPU, a phone, an export.
+
+## Rain, wet ground and storms (2 Jan 2027)
+
+`web_clouds` and `web_shared` are WebSDFCloud's again, from commit de61038 there, which takes in all the changes listed above for the copy. Nothing is changed here any more.
+
+- **R** goes through dry, drizzle, steady rain, a downpour and thunderstorms; **K** through one thunderstorm, a wall of them, a cold front (clear air before it) and none. Both turn the web clouds on.
+  A storm starts 15 to 22 km ahead and grows for 40 s. Flying into rain or cloud leaves drops on the camera (`WebCloudLens` in `demo/web_clouds.tscn`).
+- **Wet ground:** the clouds' rain map is handed to `NoiseTerrain.set_rain()` each frame. The addon needs nothing of the clouds: any map in that form will do. Without rain it is one comparison in the shader.
+  The ground gets darker and smoother, has puddles where it is flat, and shines toward the sun where sunlight gets through the clouds. `light()` in `terrain.gdshader` has no highlights otherwise.
+- **Drying trail:** nothing is remembered. The shader looks where the weather was over the last 10 minutes (6 km at most) from how fast it moves. So a storm that turns leaves its trail on the wrong side.
+- **Reflections** are dimmed by how much sky the clouds hide. Without that, wet ground under a storm came out paler than dry ground.
+- **Steady 30 fps** in web builds and on phones while the web clouds are on (`web_fps` on the `WebClouds` node): a cap, and coarser clouds while frames run late.
+- **The quarter picture** of web builds carries the rain too. It pauses while a storm of K is there.
+- Trees are darkened under cloud like everything else, but they don't look wet.
+
+Checked on Godot 4.8 with software rendering: Compatibility and Forward+, with and without the atmosphere; the detailed ground only for errors; `web_clouds_test`, `water_test`, `about_test`, `web_atmosphere_test`; a web export
+in Chrome, where the shaders compile. Not checked: speed on a real graphics card, a phone.

@@ -387,6 +387,15 @@ Press H in the demo to turn it on or off (`demo/atmosphere.gd`; "Air" on a touch
 - Water gets no haze, as it is drawn after it. This shows most on far water at sunset.
 - Keep its `LICENSE.txt` with it, and show that text in your game.
 
+## Rain and wet ground
+
+`NoiseTerrain.set_rain(map, wetness)` makes the ground wet where it rains: darker, with puddles on the flat, a shine toward the sun, and a drying trail behind weather
+that moves on. Call it every frame with a map of the weather; `WebCloudRenderer.get_wet_map()` of [WebSDFCloud](https://github.com/JyveAFK/WebSDFCloud) gives one in the
+right form, as `_wet_land()` in `demo/web_clouds.gd` shows. An empty map means dry, and costs nothing.
+
+- **In the demo:** R goes through kinds of rain, K through storms, both with the web clouds.
+- **The look:** `wet_darkness` and `puddle_share` on the terrain's material.
+
 ## Web atmosphere (optional)
 
 `addons/web_atmosphere` is the same sky, sun and haze for every renderer, made for the web and phones (Compatibility). In the demo H turns it on where SunshineAtmosphere can't run.

@@ -14,6 +14,7 @@ extends SceneTree
 ## "--atmosphere" turns the atmosphere on, as H does; "--sun=5" sets how many degrees the sun is up.
 ## "--sdf-clouds" turns the SDF clouds on, as V does.
 ## "--web-clouds" turns the web clouds on, as B does.
+## "--rain=1..4" has the web clouds rain, from drizzle to thunderstorms, as R does.
 ## "--simple-water" shows the terrain's own water instead of NoisyWater, as N does.
 ## "--no-text" hides the text of the demo.
 ## "--mesas" turns the mesas on, "--mesas=0.5" at half strength.
@@ -118,6 +119,10 @@ func _run() -> void:
 		if a == "--web-clouds":
 			slow_clouds = scene.get_node("WebClouds")
 			tag += "_web_clouds"
+		if a.begins_with("--rain="):
+			DemoWebClouds._rain = int(a.trim_prefix("--rain="))
+			slow_clouds = scene.get_node("WebClouds")
+			tag += "_rain" + a.trim_prefix("--rain=")
 		if a.begins_with("--sun="):
 			(scene.get_node("Sun") as DirectionalLight3D).rotation_degrees.x = -float(a.trim_prefix("--sun="))
 			tag += "_sun" + a.trim_prefix("--sun=")
