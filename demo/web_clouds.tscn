@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://web_clouds/WebCloudRenderer.gd" id="1_clouds"]
 [ext_resource type="Resource" path="res://web_clouds/baked/web_cloud_data.res" id="2_data"]
+[ext_resource type="Script" path="res://web_clouds/WebCloudLens.gd" id="3_lens"]
 
 [node name="WebClouds" type="Node"]
 script = ExtResource("1_clouds")
@@ -11,3 +12,8 @@ fltFadeInSeconds = 0.6
 bolCloudShadows = true
 fltShadowStrength = 0.4
 fltFullDaylightEnergy = 1.3
+
+[node name="WebCloudLens" type="CanvasLayer" parent="." node_paths=PackedStringArray("nodClouds")]
+layer = -1
+script = ExtResource("3_lens")
+nodClouds = NodePath("..")

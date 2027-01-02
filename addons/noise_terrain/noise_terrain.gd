@@ -643,6 +643,24 @@ func _shift_origin(follow: Node3D) -> void:
 	origin_shifted.emit(offset)
 
 
+## Wet ground: darker, smoother, with puddles on the flat, and drying behind weather that moves on. Call it every frame.
+## `map` says where it rains, as WebCloudRenderer.get_wet_map() gives it: "texture" (blue = how hard it rains, red = sunlight that
+## gets through the clouds), "centre" and "size" in metres of the scene, "plane", "top", "slant" and "travel"
+## (see shaders/wet.gdshaderinc). Empty = all dry. `wetness` goes from 1 to 0 as the land dries.
+func set_rain(map: Dictionary, wetness: float = 1.0) -> void:
+	if terrain_material == null:
+		return
+	var on: bool = not map.is_empty() and wetness > 0.0
+	if on != (terrain_material.get_shader_parameter("rain_on") == true):
+		terrain_material.set_shader_parameter("rain_on", on)
+	if not on:
+		return
+	terrain_material.set_shader_parameter("rain_map", map.texture)
+	for value: String in ["centre", "size", "plane", "top", "slant", "travel"]:
+		terrain_material.set_shader_parameter("rain_" + value, map[value])
+	terrain_material.set_shader_parameter("rain_wetness", wetness)
+
+
 func _push_origin() -> void:
 	terrain_material.set_shader_parameter("world_origin", Vector2(_origin_x, _origin_z))
 	for m: ShaderMaterial in _tree_materials:

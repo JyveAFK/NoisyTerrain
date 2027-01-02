@@ -776,7 +776,7 @@ Checked on Godot 4.8 with software rendering, NoisyWater against the simple wate
   `demo/web_clouds.gd` sets from the atmosphere (H) or the fog: without it, shadows punched dark holes in the haze on far mountains. Water is not in the depth texture, so with `bolWater` they lie on
   the water at `fltWaterHeight`; without it they drew the shape of the ground below. The share is an estimate (haze 3 times as bright as land), checked at the demo's midday sun only.
 - **Set for this land** (`demo/web_clouds.tscn`, `demo/web_clouds.gd`): raised 1000 m, so their bases are at 2000 m as with the SDF clouds; full daylight at the demo sun's 1.3; shadows on, at 0.4.
-- **Phones:** LOW quality at 0.35 of the screen's size, as WebSDFCloud's README advises.
+- **Web and phones:** `bolSpread` at half the screen's size (`web_resolution` on the `WebClouds` node); phones also LOW quality. See "Faster web clouds" below.
 - **With H at a low sun** the clouds stay brighter than the land, as they work out their own sunset.
 - Nothing is loaded until B is first pressed, and Compatibility makes the shaders then: expect a pause there. The folders add 4.9 MB to an export; the dust walls and other cloud types in `baked/` can be left out.
 
@@ -807,3 +807,36 @@ water gets no haze. Fewer trees there come from the web's lighter terrain settin
 
 - **Classes web builds lack:** they have no `RenderingDevice`, `RDUniform` and so on. `demo/atmosphere.gd` named `SunshineAtmosphere` as a type, which put about 80 script errors in the browser's
   console at start-up. It loads the script by path in Forward+ only now, and `web_atmosphere_test` fails if a script of a web build names such a class. That fix is newer than the export.
+
+## Faster web clouds (31 Dec 2026)
+
+Jyve's browser, about 1920 x 965: 60 fps without the web clouds, 12 to 13 with them, atmosphere (H) on or off. What costs is the number of rays, each of which works out sunlight at every step inside a cloud.
+
+- **`bolSpread`** (new in the copy of WebSDFCloud, off by default): `web_cloud_march` draws a quarter of the picture each frame, a different one of each 2 x 2 pixels, into a small viewport.
+  `web_cloud_resolve` puts it into the whole picture and keeps the rest from last frame, moved to where it is now. The rough depth for mountains in cloud is still drawn whole. The renderer goes back to
+  whole frames by itself while a dust wall, fog lights or pushers are there, as those change too fast for it.
+- **Web builds** use it at 0.5 of the screen's size instead of 0.75, so a frame has a ninth as many lit rays as before. The desktop is as it was. `-- --as-web` gives the desktop the web's clouds.
+- **`textureLod`** instead of `texture` in the clouds' loops: the same picture (no mipmaps), and browsers on Windows need not work out slopes inside loops.
+- **Measured** with software rendering, clouds alone at 960 x 540, less an all but empty frame: 47 to 70 ms before; 21 to 30 with `bolSpread` at 0.75; 10 to 15 at 0.5.
+- **Look:** at 0.75 hardly different; at 0.5 the edges are softer, a little more so while turning.
+- **Tried and left out:** a shorter draw distance (30 km for 45: no gain); LOW quality (little gain, and different shapes); sunlight at every second step (no gain, blotchy).
+- **The flat grey-green patches with H on** are the atmosphere's own sky between the clouds. Far clouds fade to a fixed light blue, not to that sky's colour, which makes it stand out.
+
+Not checked: a browser, a real GPU, a phone, an export.
+
+## Rain, wet ground and storms (2 Jan 2027)
+
+`web_clouds` and `web_shared` are WebSDFCloud's again, from commit de61038 there, which takes in all the changes listed above for the copy. Nothing is changed here any more.
+
+- **R** goes through dry, drizzle, steady rain, a downpour and thunderstorms; **K** through one thunderstorm, a wall of them, a cold front (clear air before it) and none. Both turn the web clouds on.
+  A storm starts 15 to 22 km ahead and grows for 40 s. Flying into rain or cloud leaves drops on the camera (`WebCloudLens` in `demo/web_clouds.tscn`).
+- **Wet ground:** the clouds' rain map is handed to `NoiseTerrain.set_rain()` each frame. The addon needs nothing of the clouds: any map in that form will do. Without rain it is one comparison in the shader.
+  The ground gets darker and smoother, has puddles where it is flat, and shines toward the sun where sunlight gets through the clouds. `light()` in `terrain.gdshader` has no highlights otherwise.
+- **Drying trail:** nothing is remembered. The shader looks where the weather was over the last 10 minutes (6 km at most) from how fast it moves. So a storm that turns leaves its trail on the wrong side.
+- **Reflections** are dimmed by how much sky the clouds hide. Without that, wet ground under a storm came out paler than dry ground.
+- **Steady 30 fps** in web builds and on phones while the web clouds are on (`web_fps` on the `WebClouds` node): a cap, and coarser clouds while frames run late.
+- **The quarter picture** of web builds carries the rain too. It pauses while a storm of K is there.
+- Trees are darkened under cloud like everything else, but they don't look wet.
+
+Checked on Godot 4.8 with software rendering: Compatibility and Forward+, with and without the atmosphere; the detailed ground only for errors; `web_clouds_test`, `water_test`, `about_test`, `web_atmosphere_test`; a web export
+in Chrome, where the shaders compile. Not checked: speed on a real graphics card, a phone.

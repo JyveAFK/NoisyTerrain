@@ -3,6 +3,7 @@ extends Label
 ## T turns the detailed ground on and off, to compare. M does the same with mesas and
 ## C with canyons, which starts the scene again. H turns the atmosphere on and off, V the SDF clouds, B the web clouds
 ## (one of the two at a time). L opens the about page.
+## R goes through kinds of rain and K through storms, both with the web clouds.
 ## N changes between NoisyWater and the terrain's own simple water.
 
 @export var terrain: NoiseTerrain
@@ -105,6 +106,13 @@ func press(key: Key) -> void:
 		if clouds != null and clouds.is_on():
 			clouds.switch()
 		web_clouds.switch()
+	elif key in [KEY_R, KEY_K] and web_clouds != null:
+		if clouds != null and clouds.is_on():
+			clouds.switch()
+		if key == KEY_R:
+			web_clouds.next_rain()
+		else:
+			web_clouds.next_storm()
 	elif key == KEY_N and water != null:
 		water.visible = not water.visible # Hidden, it gives the terrain its own water back.
 		_simple_water = not water.visible
@@ -152,6 +160,8 @@ func _process(_delta: float) -> void:
 		air += "   web clouds: %s" % ("on (B)" if web_clouds.is_on() else "off (B)")
 	if water != null:
 		air += "   water: %s (N)" % ("NoisyWater" if water.visible else "simple")
+	if web_clouds != null:
+		air += "\n" + web_clouds.describe_weather()
 	var small: int = 0 # The size of the letters on a touch screen, which may have very small pixels. 0 = as usual.
 	if DemoTouchControls.touched:
 		var screen: Vector2 = get_viewport_rect().size
@@ -171,7 +181,7 @@ func _process(_delta: float) -> void:
 	if small > 0: # The rest would run under the buttons.
 		text = "%d fps   %s\nheight %.0f m\ndrag: look round" % [Engine.get_frames_per_second(), state, w.y]
 		return
-	text = "%d fps   drawing %.2f ms on the graphics card   %s\nposition %.0f, %.0f   height %.0f m   speed %.0f m/s\ncells on screen %d   waiting %d   kept %d (%.0f MB)   built %d\nbuilding %d of %d at once (target %s)   late frames %d\n%s\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   T: detailed ground   M: mesas   C: canyons   H: atmosphere   V: SDF clouds   B: web clouds   N: water\nF3: hide or show this   L: about and licenses" % [
+	text = "%d fps   drawing %.2f ms on the graphics card   %s\nposition %.0f, %.0f   height %.0f m   speed %.0f m/s\ncells on screen %d   waiting %d   kept %d (%.0f MB)   built %d\nbuilding %d of %d at once (target %s)   late frames %d\n%s\nRight mouse or Tab: look   WASD QE: fly   Shift: fast   Wheel: speed   T: detailed ground   M: mesas   C: canyons\nH: atmosphere   V: SDF clouds   B: web clouds   R: rain   K: storms   N: water\nF3: hide or show this   L: about and licenses" % [
 		Engine.get_frames_per_second(), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), state, w.x, w.z, w.y, camera.speed,
 		terrain.get_cell_count(), terrain.get_pending_count(), terrain.get_cached_count(), terrain.get_cache_mb(), terrain.get_build_count(),
 		terrain.get_builder_count(), terrain.get_max_builders(),

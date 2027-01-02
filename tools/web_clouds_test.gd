@@ -1,6 +1,6 @@
 extends SceneTree
 ## Checks the demo's web clouds: B puts them in place of the painted ones and back, the choice is kept over a restart,
-## and they stay over the same land when the origin moves.
+## and they stay over the same land when the origin moves. Then rain (R), wet ground and storms (K).
 ## Fails with an exit code. Run: godot --headless --path . -s tools/web_clouds_test.gd
 
 var _failed: int = 0
@@ -65,5 +65,34 @@ func _run() -> void:
 	_check(terrain.get_origin() != origin, "the origin moved")
 	origin = terrain.get_origin()
 	_check(clouds.vc3WorldOffset.is_equal_approx(Vector3(origin.x, -web.raised, origin.y)), "the clouds stay over the same land")
+
+	var ground: ShaderMaterial = terrain.terrain_material
+	_check(ground.get_shader_parameter("rain_on") != true, "dry at first")
+	for i: int in 3:
+		_press(KEY_R)
+	await _wait(8)
+	_check(clouds.resRain != null and is_equal_approx(clouds.resRain.fltGroundHeight, terrain.settings.sea_level - web.raised), "R brings rain, down to the sea's height")
+	_check(ground.get_shader_parameter("rain_on") == true and ground.get_shader_parameter("rain_map") is Texture2D, "and the ground knows where it is wet")
+	_press(KEY_R)
+	_press(KEY_R)
+	await _wait(8)
+	_check(clouds.resRain == null and ground.get_shader_parameter("rain_on") == true, "after the last kind it stops, and the land is still wet")
+	web._wetness = 0.0001
+	await _wait(8)
+	_check(ground.get_shader_parameter("rain_on") == false, "then it has dried")
+	for kind: String in ["thunderstorm", "storm wall", "cold front", "none"]:
+		_press(KEY_K)
+		await _wait(8)
+		_check(DemoWebClouds.STORMS[web._storm] == kind and (web._storm_node != null) == (kind != "none") and (web._edge != null) == (kind == "cold front"), "K: " + kind)
+		if kind == "thunderstorm":
+			var place: Vector3 = terrain.to_world(web._storm_node.global_position)
+			camera.global_position = Vector3(-12000.0, 400.0, 9000.0)
+			await _wait(10)
+			var moved: float = terrain.to_world(web._storm_node.global_position).distance_to(place)
+			_check(moved < 200.0, "the storm stays over the same land when the origin moves (%.0f m of its own way)" % moved)
+	_press(KEY_R)
+	_press(KEY_B)
+	await _wait(5)
+	_check(ground.get_shader_parameter("rain_on") == false, "without the clouds the land is dry")
 	print("ALL GOOD" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))

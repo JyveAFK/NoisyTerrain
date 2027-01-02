@@ -387,6 +387,15 @@ Press H in the demo to turn it on or off (`demo/atmosphere.gd`; "Air" on a touch
 - Water gets no haze, as it is drawn after it. This shows most on far water at sunset.
 - Keep its `LICENSE.txt` with it, and show that text in your game.
 
+## Rain and wet ground
+
+`NoiseTerrain.set_rain(map, wetness)` makes the ground wet where it rains: darker, with puddles on the flat, a shine toward the sun, and a drying trail behind weather
+that moves on. Call it every frame with a map of the weather; `WebCloudRenderer.get_wet_map()` of [WebSDFCloud](https://github.com/JyveAFK/WebSDFCloud) gives one in the
+right form, as `_wet_land()` in `demo/web_clouds.gd` shows. An empty map means dry, and costs nothing.
+
+- **In the demo:** R goes through kinds of rain, K through storms, both with the web clouds.
+- **The look:** `wet_darkness` and `puddle_share` on the terrain's material.
+
 ## Web atmosphere (optional)
 
 `addons/web_atmosphere` is the same sky, sun and haze for every renderer, made for the web and phones (Compatibility). In the demo H turns it on where SunshineAtmosphere can't run.
@@ -420,7 +429,8 @@ They need Forward+: web builds keep the painted sky and clouds. The terrain does
 
 - B and V take turns, as both are clouds. B works with the atmosphere (H) too, but at sunset the clouds are then brighter than the land.
 - **Look and speed:** open `demo/web_clouds.tscn`: `intQuality` and `fltResolutionScale` trade looks for speed, `intStyle` has an anime and a dusty style, and
-  `resCloudData` takes the other cloud types in `web_clouds/baked/`. On the demo's `WebClouds` node, `raised` lifts them above the mountains, and phones have their own quality.
+  `resCloudData` takes the other cloud types in `web_clouds/baked/`. On the demo's `WebClouds` node, `raised` lifts them above the mountains, and web builds and phones have their own size and quality:
+  there `bolSpread` works out a quarter of the picture each frame, which is much faster and a little softer.
 - In your own scene: copy both folders to the same paths, set `fltShadowHaze` to your fog density and `bolWater` and `fltWaterHeight` if there is water, turn `clouds_enabled` off, and call `shift_origin()` when the terrain moves the world, as the demo does.
 
 ## NoisyWater (optional)
