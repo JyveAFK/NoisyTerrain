@@ -19,6 +19,8 @@ uniform vec3 vc3CamPos;
 uniform bool bolHistoryValid = false;
 uniform float fltMaxDistance = 45000.0;
 uniform float fltDepthEncodeMax = 80000.0;
+#include "res://web_clouds/shaders/web_cloud_rain_resolve.gdshaderinc"
+
 // How much of last frame stays: in a pixel drawn this frame, and in the others.
 uniform float fltKeepDrawn = 0.7;
 uniform float fltKeepOthers = 0.995;
@@ -40,9 +42,13 @@ void fragment() {
 	ivec2 vc2iHalf = (vc2iColorSize + 1) / 2;
 	ivec2 vc2iTexel = ivec2(UV * vec2(float(vc2iColorSize.x + vc2iHalf.x), float(vc2iColorSize.y)));
 	if (vc2iTexel.x >= vc2iColorSize.x) {
-		// Depth is drawn whole every frame, and below it the rain, if there is any.
-		ivec2 vc2iFrom = ivec2(vc2iTexel.x - vc2iColorSize.x + vc2iHalf.x, vc2iTexel.y);
-		COLOR = vc2iFrom.y < textureSize(texMarch, 0).y ? texelFetch(texMarch, vc2iFrom, 0) : vec4(0.0);
+		// Depth is drawn whole every frame, and below it goes the rain.
+		if (vc2iTexel.y < vc2iHalf.y) {
+			COLOR = texelFetch(texMarch, ivec2(vc2iTexel.x - vc2iColorSize.x + vc2iHalf.x, vc2iTexel.y), 0);
+		} else {
+			ivec2 vc2iCorner = ivec2(vc2iColorSize.x, vc2iHalf.y);
+			COLOR = rain_resolve(vc2iTexel - vc2iCorner, ivec2(vc2iHalf.x, max(vc2iColorSize.y - vc2iHalf.y, 1)), vc2iCorner);
+		}
 	} else {
 		// The drawn pixels nearest to this one, blended.
 		vec2 vc2At = clamp((vec2(vc2iTexel - vc2iSpreadPixel) + 1.0) * 0.5, vec2(0.5), vec2(vc2iHalf) - 0.5);
@@ -63,6 +69,17 @@ void fragment() {
 				vec4 vc4History = textureLod(texHistory, vc2Pixel / vec2(textureSize(texHistory, 0)), 0.0);
 				ivec2 vc2iPrevDepth = min(ivec2(vc2Prev * vec2(vc2iHalf)), vc2iHalf - 1) + ivec2(vc2iColorSize.x, 0);
 				float fltPrevEntry = decode_depth(unpack16(texelFetch(texHistory, vc2iPrevDepth, 0).rg));
+				// Old cloud may not differ from all that was drawn round here now, or the
+				// inside of a cloud hangs on the screen long after you have left it.
+				ivec2 vc2iMiddle = ivec2(vc2At);
+				vec4 vc4Low = vc4Current;
+				vec4 vc4High = vc4Current;
+				for (int intI = 0; intI < 9; intI++) {
+					vec4 vc4Near = texelFetch(texMarch, clamp(vc2iMiddle + ivec2(intI % 3, intI / 3) - 1, ivec2(0), vc2iHalf - 1), 0);
+					vc4Low = min(vc4Low, vc4Near);
+					vc4High = max(vc4High, vc4Near);
+				}
+				vc4History = clamp(vc4History, vc4Low, vc4High);
 				bool bolDrawn = vc2iTexel - vc2iTexel / 2 * 2 == vc2iSpreadPixel;
 				float fltKeep = bolDrawn ? fltKeepDrawn : fltKeepOthers;
 				if ((fltPrevEntry < 0.0) != (fltEntry < 0.0)) {

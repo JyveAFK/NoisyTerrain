@@ -55,16 +55,16 @@ enum CloudStyle { ANIME, FLUFFY, DUSTY }
 @export var bolDimSunGlint: bool = true
 
 @export_group("Quality")
-## Ray march quality: steps per pixel (64 / 96 / 144) and shadow steps.
+## Ray march quality: steps per pixel (64 / 96 / 144). The light is the same at each.
 @export var intQuality: Quality = Quality.MEDIUM:
 	set(value):
 		intQuality = value
 		_apply_quality()
 ## Cloud pass resolution relative to the screen.
-@export_range(0.2, 1.0, 0.05) var fltResolutionScale: float = 0.75
+@export_range(0.2, 1.0, 0.05) var fltResolutionScale: float = 0.5
 ## Work out a quarter of the cloud image each frame and keep the rest from the frames
 ## before: about a third of the cost for nearly the same look. Needs bolTemporal. Not done
-## while a storm front, fog lights or pushers show, as those change too fast for it.
+## while a dust wall, fog lights or pushers show, as those change too fast for it.
 @export var bolSpread: bool = false:
 	set(value):
 		if value != bolSpread:
@@ -78,8 +78,8 @@ enum CloudStyle { ANIME, FLUFFY, DUSTY }
 
 @export_group("Steady frame rate")
 ## Hold this many frames a second, 0 = off: caps the game there, and draws the
-## clouds with less detail while frames run late. intQuality and
-## fltResolutionScale are then the most it uses. Can change while running.
+## clouds smaller while frames run late. fltResolutionScale is then the most it
+## uses. Can change while running.
 @export_range(0, 120, 1) var intHoldFps: int = 0:
 	set(value):
 		if value != intHoldFps:
@@ -88,11 +88,15 @@ enum CloudStyle { ANIME, FLUFFY, DUSTY }
 ## Cap the whole game at intHoldFps (Engine.max_fps). Without a cap the rate
 ## swings above it. A cap set elsewhere is left alone.
 @export var bolHoldCaps: bool = true
-## In web exports, start with the three values below instead of the ones above.
+## When smaller clouds do not help, draw the whole 3D view smaller instead (the
+## viewport's scaling_3d_scale). Text and buttons stay sharp.
+@export var bolHoldScene: bool = true
+## In web exports, start with the values below instead of the ones above.
 @export var bolWebSettings: bool = true
 @export_range(0, 120, 1) var intWebHoldFps: int = 30
 @export var intWebQuality: Quality = Quality.MEDIUM
-@export_range(0.2, 1.0, 0.05) var fltWebResolutionScale: float = 0.6
+@export_range(0.2, 1.0, 0.05) var fltWebResolutionScale: float = 0.5
+@export var bolWebSpread: bool = true
 
 @export_group("Storm front and lights")
 ## Draw the repeating cloud tile. Off = only the dust front (a cloudless planet).
@@ -271,7 +275,9 @@ var _bolHidden: bool = false
 ## Frame number before which a fade holds still.
 var _intFadeStartFrame: int = 0
 var _bolSkipStartupFade: bool = false
-var _intLightSteps: int = 5
+## Reads of the shape toward the sun, each twice as long as the last. The same at
+## every quality: fewer do not reach as far, and lose whole shadows.
+const intLightSteps := 6
 var _intRainSteps: int = 40
 var _fltRainFall: float = 0.0
 ## Top-down weather map: tiny and never drawn until there is rain.
@@ -282,6 +288,13 @@ var _objPace := WebCloudPace.new()
 var _intLastFrameUsec: int = 0
 ## The cap it has put on Engine.max_fps, 0 = none.
 var _intOwnCap: int = 0
+## The view's own scaling_3d_scale while this has changed it, 0 = it has not.
+var _fltViewScale: float = 0.0
+## A quarter of the rain is drawn here each frame, one for each cloud viewport.
+var _nodRainArray: Array[SubViewport] = []
+var _resRainMaterial: ShaderMaterial
+var _nodLand: WebCloudLand
+var _funLand: Callable
 
 
 func _ready() -> void:
@@ -291,6 +304,7 @@ func _ready() -> void:
 	if bolWebSettings and OS.has_feature("web"):
 		intQuality = intWebQuality
 		fltResolutionScale = fltWebResolutionScale
+		bolSpread = bolWebSpread
 		intHoldFps = intWebHoldFps
 	_set_cap()
 	if resCloudData == null:
@@ -378,6 +392,9 @@ func _build_nodes() -> void:
 	# First, as viewports are drawn in the order they join and the clouds read it.
 	_nodRainMap = WebCloudRainMap.new()
 	add_child(_nodRainMap)
+	_nodLand = WebCloudLand.new()
+	_nodLand.set_height(_funLand)
+	add_child(_nodLand)
 	var resMarchShader: Shader = load("res://web_clouds/shaders/web_cloud_march.gdshader")
 	for intIndex in 2:
 		var nodViewport := SubViewport.new()
@@ -403,11 +420,12 @@ func _build_nodes() -> void:
 	_resMarchMaterialArray[0].set_shader_parameter("texHistory", _nodViewportArray[1].get_texture())
 	_resMarchMaterialArray[1].set_shader_parameter("texHistory", _nodViewportArray[0].get_texture())
 
+	_build_rain()
 	if bolSpread:
 		_build_spread()
 	_resCompositeMaterial = ShaderMaterial.new()
 	_resCompositeMaterial.shader = load("res://web_clouds/shaders/web_cloud_composite.gdshader")
-	_resCompositeMaterial.render_priority = Material.RENDER_PRIORITY_MAX
+	_resCompositeMaterial.render_priority = Material.RENDER_PRIORITY_MAX - 1  # WebCloudVeil goes on top
 	var resQuad := QuadMesh.new()
 	resQuad.size = Vector2(2.0, 2.0)
 	_nodComposite = MeshInstance3D.new()
@@ -418,6 +436,30 @@ func _build_nodes() -> void:
 	_nodComposite.custom_aabb = AABB(Vector3(-1.0e6, -1.0e6, -1.0e6), Vector3(2.0e6, 2.0e6, 2.0e6))
 	_nodComposite.extra_cull_margin = 16384.0
 	add_child(_nodComposite)
+
+
+## The viewports the rain is drawn in. Each sits inside the one it is for, so it is
+## drawn first.
+func _build_rain() -> void:
+	_resRainMaterial = ShaderMaterial.new()
+	_resRainMaterial.shader = load("res://web_clouds/shaders/web_cloud_rain_pass.gdshader")
+	_resRainMaterial.set_shader_parameter("texDetailLow", _resDrawn.get_detail_low_texture())
+	for intIndex in 2:
+		var nodRain := SubViewport.new()
+		nodRain.name = "RainViewport"
+		nodRain.transparent_bg = true
+		nodRain.use_hdr_2d = bolHdrStorage
+		nodRain.disable_3d = true
+		nodRain.render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER
+		nodRain.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		nodRain.size = Vector2i(8, 8)
+		var nodRect := ColorRect.new()
+		nodRect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		nodRect.material = _resRainMaterial
+		nodRain.add_child(nodRect)
+		_nodViewportArray[intIndex].add_child(nodRain)
+		_nodRainArray.append(nodRain)
+		_resMarchMaterialArray[intIndex].set_shader_parameter("texRainNew", nodRain.get_texture())
 
 
 ## The viewports for bolSpread. Each sits inside the one it is for, so it is drawn first.
@@ -436,6 +478,7 @@ func _build_spread() -> void:
 		var resMaterial: ShaderMaterial = ShaderMaterial.new()
 		resMaterial.shader = load("res://web_clouds/shaders/web_cloud_resolve.gdshader")
 		resMaterial.set_shader_parameter("texMarch", nodSpread.get_texture())
+		resMaterial.set_shader_parameter("texRainNew", _nodRainArray[intIndex].get_texture())
 		resMaterial.set_shader_parameter("texHistory", _nodViewportArray[1 - intIndex].get_texture())
 		_resResolveMaterialArray.append(resMaterial)
 
@@ -480,8 +523,8 @@ func _restart_pace() -> void:
 	_intLastFrameUsec = 0
 	if is_inside_tree():
 		_set_cap()
+		_scale_view()
 	if bolReady:
-		_apply_quality()
 		print("[WebClouds] %s" % ("Holding %d fps" % intHoldFps if intHoldFps > 0 else "Holding no frame rate"))
 
 
@@ -498,45 +541,50 @@ func _update_pace() -> void:
 		return
 	# A cap below the wanted rate is the best there is.
 	var fltWanted := float(intHoldFps if Engine.max_fps <= 0 else mini(intHoldFps, Engine.max_fps))
+	_objPace.bolScene = bolHoldScene
 	if _objPace.update(fltSeconds, fltWanted):
-		_apply_quality()
+		_scale_view()
 	if _objPace.strNews != "":
-		print("[WebClouds] Holding %d fps: %s (clouds at %.2f, %s)" % [intHoldFps, _objPace.strNews, get_drawn_scale(), Quality.keys()[get_drawn_quality()].to_lower()])
+		print("[WebClouds] Holding %d fps: %s (clouds at %.2f, view at %d%%)" % [intHoldFps, _objPace.strNews, get_drawn_scale(), roundi(_objPace.get_scene_share() * 100.0)])
 
 
-## fltResolutionScale and intQuality as drawn now, after what was given up to
-## hold intHoldFps.
+## Draws the whole 3D view smaller, or gives it its own size back.
+func _scale_view() -> void:
+	var fltShare := _objPace.get_scene_share() if intHoldFps > 0 else 1.0
+	if fltShare < 1.0 and _fltViewScale == 0.0:
+		_fltViewScale = get_viewport().scaling_3d_scale
+	if _fltViewScale > 0.0:
+		get_viewport().scaling_3d_scale = _fltViewScale * fltShare
+		if fltShare == 1.0:
+			_fltViewScale = 0.0
+
+
+## fltResolutionScale as drawn now, after what was given up to hold intHoldFps.
 func get_drawn_scale() -> float:
-	return maxf(fltResolutionScale * WebCloudPace.varLevelArray[_objPace.intLevel][0], minf(fltResolutionScale, 0.2))
+	return maxf(fltResolutionScale * _objPace.get_cloud_share(), minf(fltResolutionScale, 0.2))
 
 
-func get_drawn_quality() -> Quality:
-	return maxi(intQuality - WebCloudPace.varLevelArray[_objPace.intLevel][1], Quality.LOW) as Quality
-
-
-## For a line on screen: "holding 30 fps, clouds at 0.60 medium".
+## For a line on screen: "holding 30 fps, clouds at 0.50".
 func describe_pace() -> String:
 	if intHoldFps <= 0:
 		return "holding no frame rate"
 	var bolLate := _objPace.fltMeasuredFps > 0.0 and _objPace.fltMeasuredFps < intHoldFps * WebCloudPace.fltLateShare
-	return "%s %d fps, clouds at %.2f %s" % ["can't hold" if bolLate else "holding", intHoldFps, get_drawn_scale(), Quality.keys()[get_drawn_quality()].to_lower()]
+	var strView := ", view at %d%%" % roundi(_objPace.get_scene_share() * 100.0) if _objPace.get_scene_share() < 1.0 else ""
+	return "%s %d fps, clouds at %.2f%s" % ["can't hold" if bolLate else "holding", intHoldFps, get_drawn_scale(), strView]
 
 
 func _apply_quality() -> void:
-	match get_drawn_quality():
+	match intQuality:
 		Quality.LOW:
 			intMaxSteps = 64
-			_intLightSteps = 3
 			_intRainSteps = 26
 			_fltStepBase = 110.0
 		Quality.MEDIUM:
 			intMaxSteps = 96
-			_intLightSteps = 4
 			_intRainSteps = 40
 			_fltStepBase = 80.0
 		Quality.HIGH:
 			intMaxSteps = 144
-			_intLightSteps = 6
 			_intRainSteps = 64
 			_fltStepBase = 55.0
 	_bolHistoryValid = false
@@ -656,7 +704,7 @@ func _process(fltDelta: float) -> void:
 
 	_update_pace()
 	var vc3Eye: Vector3 = nodActiveCamera.global_position
-	_set_spreading(bolSpread and bolTemporal and not bolDebugSteps and get_front(vc3Eye) == null and _dicLastLights.is_empty()
+	_set_spreading(bolSpread and bolTemporal and not bolDebugSteps and (get_front(vc3Eye) == null or get_front(vc3Eye) is WebCloudStorm) and _dicLastLights.is_empty()
 		and get_tree().get_node_count_in_group(WebCloudLight.strGroup) == 0 and WebPusher.collect(self, vc3Eye, false).is_empty())
 	var dicView := _compute_view(nodActiveCamera)
 	var vc2iWanted: Vector2i = dicView["vc2iSize"]
@@ -669,8 +717,7 @@ func _process(fltDelta: float) -> void:
 	if _bolSpreading:
 		var vc2iQuarter: Vector2i = Vector2i((vc2iCloudSize.x + 1) >> 1, (vc2iCloudSize.y + 1) >> 1)
 		for nodSpread: SubViewport in _nodSpreadArray:
-			# With rain, its image goes below the depth.
-			nodSpread.size = Vector2i(vc2iQuarter.x * 2, vc2iCloudSize.y if _get_rain_now() != null else vc2iQuarter.y)
+			nodSpread.size = Vector2i(vc2iQuarter.x * 2, vc2iQuarter.y)
 
 	var intCurrent := _intFrame % 2
 	var nodViewport := _nodViewportArray[intCurrent]
@@ -691,8 +738,9 @@ func _process(fltDelta: float) -> void:
 	resMaterial.set_shader_parameter("bolHistoryValid", bolTemporal and _bolHistoryValid)
 	# A wall fills far more of the view, over a longer way, than other clouds.
 	var bolWall := is_instance_valid(_nodLastFront) and _nodLastFront.get_repeat() > 0.0
-	resMaterial.set_shader_parameter("intMaxSteps", mini(roundi(intMaxSteps * 1.6), 256) if bolWall else intMaxSteps)
-	resMaterial.set_shader_parameter("intLightSteps", _intLightSteps)
+	var intSteps := mini(roundi(intMaxSteps * 1.6), 256) if bolWall else intMaxSteps
+	resMaterial.set_shader_parameter("intMaxSteps", intSteps)
+	resMaterial.set_shader_parameter("intLightSteps", intLightSteps)
 	resMaterial.set_shader_parameter("fltStepBase", _fltStepBase * _resDrawn.fltStepFactor)
 	resMaterial.set_shader_parameter("fltShadeScale", _resDrawn.fltShadeScale)
 	var bolDusty := intStyle == CloudStyle.DUSTY
@@ -722,10 +770,14 @@ func _process(fltDelta: float) -> void:
 	_nodPusherArray = WebPusher.collect(self, trnCam.origin, false)
 	WebPusher.set_uniforms(resMaterial, _nodPusherArray)
 
+	_nodLand.update(trnCam.origin, vc3WorldOffset)
+	_nodLand.set_uniforms(resMaterial)
+	_nodLand.set_uniforms(_resRainMaterial)
+	# What is drawn in four turns. Across, so that two already touch every row and column.
+	var vc2iPixel: Vector2i = [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 1)][_intFrame % 4]
+	_draw_rain(intCurrent, resMaterial, vc2iPixel)
 	resMaterial.set_shader_parameter("bolSpread", _bolSpreading)
 	if _bolSpreading:
-		# Across, so that two frames already touch every row and column.
-		var vc2iPixel: Vector2i = [Vector2i(0, 0), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 1)][_intFrame % 4]
 		resMaterial.set_shader_parameter("vc2iSpreadPixel", vc2iPixel)
 		var resResolve: ShaderMaterial = _resResolveMaterialArray[intCurrent]
 		resResolve.set_shader_parameter("vc2iSpreadPixel", vc2iPixel)
@@ -759,6 +811,35 @@ func _process(fltDelta: float) -> void:
 	# Smoothstep easing: starts and ends gently.
 	_resCompositeMaterial.set_shader_parameter("fltCloudOpacity", fltOpacity * fltOpacity * (3.0 - 2.0 * fltOpacity))
 	_intFrame += 1
+
+
+## This frame's quarter of the rain. The cloud image then takes it in.
+func _draw_rain(intCurrent: int, resMaterial: ShaderMaterial, vc2iPixel: Vector2i) -> void:
+	var bolRain := _get_rain_now() != null
+	for resEach: ShaderMaterial in [resMaterial, _resResolveMaterialArray[intCurrent]] if _bolSpreading else [resMaterial]:
+		resEach.set_shader_parameter("bolRainPicture", bolRain)
+		resEach.set_shader_parameter("vc2iRainPixel", vc2iPixel)
+	if not bolRain:
+		return
+	var vc2iSize := Vector2i((vc2iCloudSize.x + 1) >> 1, maxi(vc2iCloudSize.y - ((vc2iCloudSize.y + 1) >> 1), 1))
+	_nodRainArray[intCurrent].size = Vector2i((vc2iSize.x + 1) >> 1, (vc2iSize.y + 1) >> 1)
+	_resRainMaterial.set_shader_parameter("vc2iRainSize", vc2iSize)
+	_resRainMaterial.set_shader_parameter("vc2iRainPixel", vc2iPixel)
+	# The same view, light and look as the clouds.
+	for strName: String in ["vc3CamPos", "matCamBasis", "matInvProjection", "intFrame", "fltColorEncode", "fltMaxDistance", "fltFogDistance",
+			"vc3SunDir", "vc3SunColor", "vc3AmbientTop", "vc3AmbientBottom", "vc3HorizonColor"]:
+		_resRainMaterial.set_shader_parameter(strName, resMaterial.get_shader_parameter(strName))
+	_nodRainArray[intCurrent].render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+## Tells the clouds the height of the land, so that they are not worked out behind
+## mountains. funHeight gets x and z of the clouds' own space (scene position plus
+## vc3WorldOffset) and gives the height in the scene. Some is asked for each frame
+## at first, and as the camera moves. An empty Callable turns it off.
+func set_land(funHeight: Callable) -> void:
+	_funLand = funHeight
+	if _nodLand != null:
+		_nodLand.set_height(funHeight)
 
 
 ## The view the clouds are raymarched for this frame. Override for other
@@ -845,7 +926,7 @@ func _update_rain(resMaterial: ShaderMaterial, vc3CamPos: Vector3, fltDelta: flo
 	# would from afar, or they would seem to hang still.
 	_fltRainFall = fposmod(_fltRainFall + fltDelta * 40.0, 26000.0)
 	var vc2Downwind := Vector2(vc3Wind.x, vc3Wind.z).normalized() if vc3Wind.length_squared() > 0.0001 else Vector2.RIGHT
-	for resEach: ShaderMaterial in [resMaterial, _resCompositeMaterial]:
+	for resEach: ShaderMaterial in [resMaterial, _resCompositeMaterial, _resRainMaterial]:
 		_nodRainMap.set_uniforms(resEach)
 		resEach.set_shader_parameter("fltRainPlane", dicHeights["fltPlane"])
 		resEach.set_shader_parameter("fltRainBase", dicHeights["fltBase"])
@@ -854,12 +935,13 @@ func _update_rain(resMaterial: ShaderMaterial, vc3CamPos: Vector3, fltDelta: flo
 		resEach.set_shader_parameter("fltRainThickness", resNow.fltRainThickness)
 		resEach.set_shader_parameter("vc2RainSlant", vc2Downwind * resNow.fltSlant)
 		resEach.set_shader_parameter("vc3RainSunDir", _vc3SunDirCurrent)
-	resMaterial.set_shader_parameter("intRainSteps", _intRainSteps)
 	resMaterial.set_shader_parameter("fltStormDark", resNow.fltCloudDarkness)
-	resMaterial.set_shader_parameter("fltAirDark", resNow.fltAirDarkness)
-	resMaterial.set_shader_parameter("fltRainGlow", resNow.fltSunGlow)
-	resMaterial.set_shader_parameter("fltRainStreaks", resNow.fltStreaks)
-	resMaterial.set_shader_parameter("vc3StreakOffset", Vector3(fposmod(vc3WorldOffset.x / 2600.0, 1.0), _fltRainFall / 26000.0, fposmod(vc3WorldOffset.z / 2600.0, 1.0)))
+	for resEach: ShaderMaterial in [resMaterial, _resRainMaterial]:
+		resEach.set_shader_parameter("intRainSteps", _intRainSteps)
+		resEach.set_shader_parameter("fltAirDark", resNow.fltAirDarkness)
+		resEach.set_shader_parameter("fltRainGlow", resNow.fltSunGlow)
+		resEach.set_shader_parameter("fltRainStreaks", resNow.fltStreaks)
+		resEach.set_shader_parameter("vc3StreakOffset", Vector3(fposmod(vc3WorldOffset.x / 2600.0, 1.0), _fltRainFall / 26000.0, fposmod(vc3WorldOffset.z / 2600.0, 1.0)))
 	_resCompositeMaterial.set_shader_parameter("fltGroundDark", resNow.fltGroundDarkness * _fltDaylight)
 
 
@@ -956,6 +1038,33 @@ func get_rain(vc3ScenePos: Vector3) -> float:
 	return maxf(fltStorm - 0.1, 0.0) / 0.9 * (1.0 - smoothstep(fltBase - 400.0, fltBase + 150.0, vc3ScenePos.y))
 
 
+## The light in the cloud at a scene position, for things that should look like part
+## of it. With bolDeep also "fltOptical" (thickness toward the sun) and "fltStorm",
+## which take some looking up.
+func get_cloud_light(vc3ScenePos: Vector3, bolDeep: bool) -> Dictionary:
+	var resFrom := _resMarchMaterialArray[0]
+	var dicLight := {"texDetailLow": _resDrawn.get_detail_low_texture()}
+	for strName: String in ["vc3SunDir", "vc3SunColor", "vc3AmbientTop", "vc3AmbientBottom", "vc3CloudColor"]:
+		dicLight[strName] = resFrom.get_shader_parameter(strName)
+	dicLight["fltHeight"] = clampf((vc3ScenePos.y + vc3WorldOffset.y - _resDrawn.fltCloudBottom) / (_resDrawn.fltCloudTop - _resDrawn.fltCloudBottom), 0.0, 1.0)
+	if not bolDeep:
+		return dicLight
+	# As sun_optical_depth() in the march.
+	var nodFront := get_front(vc3ScenePos)
+	var fltOptical := 0.0
+	var fltAlong := 0.0
+	var fltStep := 90.0 * _resDrawn.fltShadeScale
+	for intI in intLightSteps:
+		var fltSigma := _density_at(vc3ScenePos + _vc3SunDirCurrent * (fltAlong + fltStep * 0.5), [], nodFront) * fltExtinction * 0.75
+		fltOptical += fltSigma * (0.2 if intStyle == CloudStyle.DUSTY else 1.0) * fltStep
+		fltAlong += fltStep
+		fltStep *= 2.0
+	dicLight["fltOptical"] = fltOptical
+	var resNow := _get_rain_now()
+	dicLight["fltStorm"] = get_rain(Vector3(vc3ScenePos.x, minf(vc3ScenePos.y, _get_rain_heights()["fltPlane"]), vc3ScenePos.z)) * resNow.fltCloudDarkness if resNow != null else 0.0
+	return dicLight
+
+
 ## Share of the sunlight that gets through the clouds to a scene position, 0..1.
 func get_sunlight(vc3ScenePos: Vector3) -> float:
 	if _resDrawn == null or _vc3SunDirCurrent.y <= 0.02:
@@ -1005,6 +1114,9 @@ func _exit_tree() -> void:
 	if _intOwnCap > 0 and Engine.max_fps == _intOwnCap:
 		Engine.max_fps = 0
 	_intOwnCap = 0
+	if _fltViewScale > 0.0:
+		get_viewport().scaling_3d_scale = _fltViewScale
+		_fltViewScale = 0.0
 	_restore_sun_glint()
 
 

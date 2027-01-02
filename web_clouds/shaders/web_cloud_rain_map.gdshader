@@ -12,6 +12,7 @@ render_mode blend_disabled, unshaded;
 uniform sampler2D texWeather : filter_linear, repeat_enable;  // WebCloudWeather
 uniform vec2 vc2MapCentre = vec2(0.0);
 uniform float fltMapSize = 64000.0;
+uniform vec2 vc2Strip = vec2(0.0, 1.0);  // where it starts and how high it is, in shares of the map
 uniform vec3 vc3SunDir = vec3(0.4, 0.55, 0.3);
 uniform float fltShadowDensity = 0.003;
 uniform float fltCover = 0.3;
@@ -79,7 +80,9 @@ vec4 sample_weather(vec2 vc2Flat) {
 }
 
 void fragment() {
-	vec2 vc2Flat = vc2MapCentre + (UV - 0.5) * fltMapSize;
+	// Drawn in strips, one a frame: this is the part of the map under this one.
+	vec2 vc2Map = vec2(UV.x, vc2Strip.x + UV.y * vc2Strip.y);
+	vec2 vc2Flat = vc2MapCentre + (vc2Map - 0.5) * fltMapSize;
 	vec4 vc4Weather = sample_weather(vc2Flat);
 	float fltBand = 0.0;
 	if (bolEdge) {

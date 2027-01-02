@@ -7,9 +7,15 @@ extends RefCounted
 ## either. So more detail is only ever tried out, after a good while of steady
 ## frames. If frames run late it goes back, and waits twice as long to try again.
 
-## Share of the cloud resolution, and how many steps of quality lower. In the
-## order they are given up: what shows least goes first.
-const varLevelArray: Array = [[1.0, 0], [0.85, 0], [0.7, 0], [0.7, 1], [0.55, 1], [0.55, 2], [0.45, 2]]
+##
+## Only resolution is given up, never quality, which would change the look. If
+## smaller clouds do not help, something else is slow: then the clouds get their
+## detail back, and the whole 3D view goes down instead (bolScene).
+
+enum Kind { CLOUDS, SCENE }
+## Shares of the resolution, in steps too small to notice.
+const fltCloudArray: Array[float] = [1.0, 0.88, 0.77, 0.68, 0.6, 0.52]
+const fltSceneArray: Array[float] = [1.0, 0.88, 0.77, 0.67, 0.6]
 ## Frames are judged over this long at a time.
 const fltJudgeSeconds := 1.0
 ## After a change, until the blending between frames has settled.
@@ -22,14 +28,16 @@ const fltFirstWait := 20.0
 const fltLongestWait := 300.0
 ## How long more detail must hold before it counts as kept.
 const fltTrialSeconds := 6.0
-## When less detail did not help, something else is slow: leave the clouds alone
-## for this long.
+## When nothing helps (a slow script, say): leave all as it was for this long.
 const fltGiveUpSeconds := 60.0
 
-var intLevel: int = 0
+## The whole 3D view may be drawn smaller too.
+var bolScene: bool = false
+## How far down each is: a place in the two lists above.
+var intLevelArray: Array[int] = [0, 0]
 ## Frames a second over the last second or so, 0 until known.
 var fltMeasuredFps: float = 0.0
-## Something happened to the level just now, in words, for the console.
+## Something happened to a level just now, in words, for the console.
 var strNews: String = ""
 
 var _fltTime: float = 0.0
@@ -41,13 +49,25 @@ var _fltWait: float = fltFirstWait
 var _bolTrial: bool = false
 var _bolLastGap: bool = false
 var _fltRest: float = 0.0
-## Where the present run of late frames began, and how long frames took there.
+## What is being made smaller, where the present run of late frames began, and how
+## long frames took there.
+var _intKind: Kind = Kind.CLOUDS
+var _intTried: Kind = Kind.CLOUDS
 var _intLateLevel: int = -1
 var _fltLateSeconds: float = 0.0
 
 
+func get_cloud_share() -> float:
+	return fltCloudArray[intLevelArray[Kind.CLOUDS]]
+
+
+func get_scene_share() -> float:
+	return fltSceneArray[intLevelArray[Kind.SCENE]]
+
+
 func restart() -> void:
-	intLevel = 0
+	intLevelArray = [0, 0]
+	_intKind = Kind.CLOUDS
 	fltMeasuredFps = 0.0
 	_fltWait = fltFirstWait
 	_fltRest = 0.0
@@ -62,7 +82,7 @@ func skip() -> void:
 	_fltSettle = maxf(_fltSettle, fltSettleSeconds)
 
 
-## Call every frame. Gives true when intLevel has changed.
+## Call every frame. Gives true when a level has changed.
 func update(fltSeconds: float, fltWantedFps: float) -> bool:
 	strNews = ""
 	# One long gap is a hidden tab or something loading. Two in a row are slow frames.
@@ -97,37 +117,57 @@ func update(fltSeconds: float, fltWantedFps: float) -> bool:
 		_fltWait = fltFirstWait
 	# Well above the wanted rate (no cap): there is room for certain.
 	var bolRoom := fltMeasuredFps > fltWantedFps * 1.5
-	if intLevel > 0 and _fltSteady >= (fltTrialSeconds if bolRoom else _fltWait):
+	if intLevelArray.max() > 0 and _fltSteady >= (fltTrialSeconds if bolRoom else _fltWait):
 		_bolTrial = true
-		return _go_to(intLevel - 1, "trying more detail")
+		# The view first: it shows more.
+		_intTried = Kind.SCENE if intLevelArray[Kind.SCENE] > 0 else Kind.CLOUDS
+		_go_to(_intTried, intLevelArray[_intTried] - 1, "trying more detail")
+		if intLevelArray[Kind.SCENE] == 0:
+			_intKind = Kind.CLOUDS
+		return true
 	return false
 
 
 func _less(fltEach: float, fltWantedFps: float) -> bool:
-	var intLast := varLevelArray.size() - 1
 	_fltSteady = 0.0
 	if _bolTrial:
 		_bolTrial = false
 		_fltWait = minf(_fltWait * 2.0, fltLongestWait)
-		return _go_to(mini(intLevel + 1, intLast), "too slow, back to less detail for %.0f s" % _fltWait)
+		_intKind = _intTried
+		return _go_to(_intTried, intLevelArray[_intTried] + 1, "too slow, back to less detail for %.0f s" % _fltWait)
+	var intLevel := intLevelArray[_intKind]
+	var intLast := (fltCloudArray if _intKind == Kind.CLOUDS else fltSceneArray).size() - 1
 	if _intLateLevel < 0:
 		_intLateLevel = intLevel
 		_fltLateSeconds = fltEach
 	elif intLevel >= _intLateLevel + 3 and fltEach > _fltLateSeconds * 0.92:
-		_fltRest = fltGiveUpSeconds
 		var intBack := _intLateLevel
 		_intLateLevel = -1
-		return _go_to(intBack, "less detail did not help, so the clouds are not what is slow")
+		if _intKind == Kind.CLOUDS and bolScene:
+			_go_to(Kind.CLOUDS, intBack, "")
+			_intKind = Kind.SCENE
+			_intLateLevel = intLevelArray[Kind.SCENE]
+			return _go_to(Kind.SCENE, mini(intLevelArray[Kind.SCENE] + 1, fltSceneArray.size() - 1), "smaller clouds did not help, so the whole view goes down instead")
+		_go_to(_intKind, intBack, "")
+		_intKind = Kind.CLOUDS
+		_fltRest = fltGiveUpSeconds
+		strNews = "less detail did not help, so something else is slow"
+		return true
 	if intLevel >= intLast:
+		if _intKind == Kind.CLOUDS and bolScene and intLevelArray[Kind.SCENE] < fltSceneArray.size() - 1:
+			# The clouds have given what they can.
+			_intKind = Kind.SCENE
+			_intLateLevel = -1
+			return _go_to(Kind.SCENE, intLevelArray[Kind.SCENE] + 1, "%.0f fps, smaller view too" % fltMeasuredFps)
 		return false
 	# Far off: two steps at once.
 	var intStep := 2 if fltMeasuredFps < fltWantedFps * 0.6 else 1
-	return _go_to(mini(intLevel + intStep, intLast), "%.0f fps, less detail" % fltMeasuredFps)
+	return _go_to(_intKind, mini(intLevel + intStep, intLast), "%.0f fps, less detail" % fltMeasuredFps)
 
 
-func _go_to(intWanted: int, strWhy: String) -> bool:
-	var bolChanged := intWanted != intLevel
-	intLevel = intWanted
+func _go_to(intKind: Kind, intWanted: int, strWhy: String) -> bool:
+	var bolChanged := intWanted != intLevelArray[intKind]
+	intLevelArray[intKind] = intWanted
 	strNews = strWhy
 	fltMeasuredFps = 0.0
 	_fltSteady = 0.0

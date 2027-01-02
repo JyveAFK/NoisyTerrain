@@ -79,9 +79,17 @@ float rain_before(vec3 vc3Ro, vec3 vc3Rd, float fltDist) {
 	if (vc2Range.x >= vc2Range.y) {
 		return 0.0;
 	}
-	float fltStep = (vc2Range.y - vc2Range.x) / 18.0;
+	// This runs for every pixel of the screen, whatever the size of the cloud image.
+	// So near land gets by with few steps, and it stops where the rain is solid.
+	// Far land needs them all: a shaft between two steps would be missed.
+	float fltLength = vc2Range.y - vc2Range.x;
+	float fltSteps = clamp(ceil(fltLength / 700.0) + 1.0, 2.0, 18.0);
+	float fltStep = fltLength / fltSteps;
 	float fltOptical = 0.0;
 	for (int intI = 0; intI < 18; intI++) {
+		if (float(intI) >= fltSteps || fltOptical > 5.0) {
+			break;
+		}
 		vec3 vc3P = vc3Ro + vc3Rd * (vc2Range.x + (float(intI) + 0.5) * fltStep);
 		vec4 vc4Map = rain_map(rain_source(vc3P));
 		fltOptical += rain_extinction(vc4Map.z) * rain_below(vc3P.y, vc4Map.w) * fltStep;
@@ -135,12 +143,12 @@ void fragment() {
 	// Cloud shadow on the mesh at this pixel (none on the sky).
 	float fltShadow = 0.0;
 	vec3 vc3ScenePos = (INV_VIEW_MATRIX * vec4(vc3ViewPos, 1.0)).xyz;
-	if (!bolSky && bolCloudShadows) {
+	// 1 = above the cloud bases, where the weather map does not know the shadows.
+	float fltAbove = bolRain ? smoothstep(fltRainBase - 400.0, fltRainBase + 200.0, vc3ScenePos.y) : 1.0;
+	if (!bolSky && bolCloudShadows && fltAbove > 0.0) {
 		fltShadow = cloud_shadow(vc3ScenePos) * fltShadowStrength * fltCloudOpacity;
 	}
-	if (!bolSky && bolRain) {
-		// The weather map knows the shadow below the clouds already.
-		float fltAbove = smoothstep(fltRainBase - 400.0, fltRainBase + 200.0, vc3ScenePos.y);
+	if (!bolSky && fltAbove < 1.0) {
 		fltShadow = mix(max(under_cloud(vc3ScenePos) * fltGroundDark * fltCloudOpacity, fltShadow), fltShadow, fltAbove);
 	}
 	if (fltShadow > 0.0 && fltShadowHaze > 0.0) {

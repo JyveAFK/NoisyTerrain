@@ -431,6 +431,8 @@ They need Forward+: web builds keep the painted sky and clouds. The terrain does
 - **Look and speed:** open `demo/web_clouds.tscn`: `intQuality` and `fltResolutionScale` trade looks for speed, `intStyle` has an anime and a dusty style, and
   `resCloudData` takes the other cloud types in `web_clouds/baked/`. On the demo's `WebClouds` node, `raised` lifts them above the mountains, and web builds and phones have their own size and quality:
   there `bolSpread` works out a quarter of the picture each frame, which is much faster and a little softer.
+  They also hold 30 fps there: if frames run late, the clouds get coarser, or the whole 3D view when the land is what is slow.
+- **Behind mountains** the clouds are not worked out: the demo gives them the land's heights with `set_land(terrain.settings.height)`.
 - In your own scene: copy both folders to the same paths, set `fltShadowHaze` to your fog density and `bolWater` and `fltWaterHeight` if there is water, turn `clouds_enabled` off, and call `shift_origin()` when the terrain moves the world, as the demo does.
 
 ## NoisyWater (optional)
