@@ -23,7 +23,7 @@ const DUST_HAZE: float = 4.44e-6 ## and its haze on a clear day. Both are 1 on t
 @export_group("Web and phones")
 ## Browsers and phones work out a quarter of the clouds' picture each frame, at this share of the screen's size.
 @export_range(0.2, 1.0, 0.05) var web_resolution: float = 0.5
-## Frames a second held there: the clouds get coarser while frames run late, and nothing runs faster. 0 = not held.
+## Frames a second held there: the clouds get coarser while frames run late, or the 3D view if that is what is slow. 0 = not held.
 @export_range(0, 120) var web_fps: int = 30
 @export var phone_quality: WebCloudRenderer.Quality = WebCloudRenderer.Quality.LOW
 
@@ -83,6 +83,7 @@ func switch() -> void:
 		_clouds.bolWebSettings = false # Set here instead.
 		_clouds.intHoldFps = _hold
 		add_child(_clouds)
+		_clouds.set_land(terrain.settings.height) # Clouds behind mountains are not worked out.
 		_apply_rain()
 		_follow_origin()
 

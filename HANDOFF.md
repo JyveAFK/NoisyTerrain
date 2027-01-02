@@ -840,3 +840,16 @@ Not checked: a browser, a real GPU, a phone, an export.
 
 Checked on Godot 4.8 with software rendering: Compatibility and Forward+, with and without the atmosphere; the detailed ground only for errors; `web_clouds_test`, `water_test`, `about_test`, `web_atmosphere_test`; a web export
 in Chrome, where the shaders compile. Not checked: speed on a real graphics card, a phone.
+
+## Steadier web clouds (2 Jan 2027)
+
+`web_clouds` and `web_shared` copied again from WebSDFCloud's `steady-work` branch. Nothing is changed in the copy.
+
+- **Less at once:** the rain's picture is worked out a quarter a frame, its map in strips, and storms (K) keep the quarter picture on the web.
+- **Clouds behind mountains** are skipped: `demo/web_clouds.gd` gives the clouds `terrain.settings.height`. Measured 20 m above the ground at 18 random places: 12% less for the clouds on average, 31% at best, nothing from high up.
+  Pictures with and without it showed no holes at the mountains' outlines.
+- **The 30 fps hold** lowers the clouds' resolution only, never their quality, and the 3D view's (down to 60%) when the land is what is slow.
+- **Leaving a cloud** no longer leaves its inside on screen for a second in web builds, and wisps at the camera (`WebCloudVeil` in `demo/web_clouds.tscn`) hide the last rough frames.
+- **The desktop** draws the clouds at half the screen's size now, as it was 0.75.
+
+Checked with software rendering only: Compatibility, and Chrome with a web export. Not checked: speed on a real graphics card, a phone.

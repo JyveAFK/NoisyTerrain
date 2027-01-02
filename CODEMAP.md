@@ -115,8 +115,8 @@ The terrain does not need it. `noisy_water.gd` (`NoisyWater`) finds the terrain,
 
 ## `web_clouds/` and `web_shared/` (optional clouds, any renderer)
 
-A copy of the two folders in [WebSDFCloud](https://github.com/JyveAFK/WebSDFCloud), whose CODEMAP.md explains their files, with a few changes listed in HANDOFF.md ("Web clouds in the demo").
-They stand at the top of the project because their shaders are loaded by that path. Only the demo uses them (`demo/web_clouds.gd`). `WebCloudRenderer.gd` is the node. `shaders/web_cloud_resolve.gdshader` is only here: it puts the picture together when a quarter is drawn each frame (`bolSpread`, web builds and phones).
+A copy of the two folders in [WebSDFCloud](https://github.com/JyveAFK/WebSDFCloud), whose CODEMAP.md explains their files. Nothing is changed here, so copy them over whole.
+They stand at the top of the project because their shaders are loaded by that path. Only the demo uses them (`demo/web_clouds.gd`). `WebCloudRenderer.gd` is the node.
 
 ## `demo/`
 
